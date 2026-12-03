@@ -18,6 +18,10 @@ Use **File → New**, **File → Open**, and **File → Save** (⌘N, ⌘O, ⌘S
 New documents save as `.md`; existing `.md`, `.markdown`, and UTF-8 `.txt`
 files can be opened. Editing uses native text selection and undo/redo.
 
+A live word count appears below the editor. It counts letter/number sequences,
+keeps contractions and hyphenated words together, and ignores punctuation-only
+Markdown markers and emoji. Words in link destinations are included.
+
 The build produces a local, ad-hoc-signed app in `dist`. To work on the source,
 open `Package.swift` in Xcode.
 
@@ -26,6 +30,13 @@ open `Package.swift` in Xcode.
 - `QuillEditorApp.swift` defines the app and native document lifecycle.
 - `MarkdownDocument.swift` reads and writes UTF-8 Markdown.
 - `EditorView.swift` contains the writing view.
+- `TextMetrics.swift` calculates the word count.
+
+## Tests
+
+```sh
+swift test
+```
 
 ## License
 
