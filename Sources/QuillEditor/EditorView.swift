@@ -5,6 +5,7 @@ struct EditorView: View {
 
     var body: some View {
         let wordCount = TextMetrics.wordCount(text)
+        let characterCount = text.count
 
         VStack(spacing: 0) {
             TextEditor(text: $text)
@@ -18,6 +19,10 @@ struct EditorView: View {
                 Spacer()
                 Text(wordCount == 1 ? "1 word" : "\(wordCount.formatted()) words")
                     .monospacedDigit()
+                Text("·").accessibilityHidden(true)
+                Text(characterCount == 1 ? "1 character" : "\(characterCount.formatted()) characters")
+                    .monospacedDigit()
+                    .help("Includes spaces, line breaks, and Markdown syntax")
             }
             .font(.caption)
             .foregroundStyle(.secondary)
