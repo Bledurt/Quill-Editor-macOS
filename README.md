@@ -23,6 +23,10 @@ letter/number sequences, keeps contractions and hyphenated words together, and
 ignores punctuation-only Markdown markers and emoji. Words in link destinations
 are included. Character counts include spaces, line breaks, and Markdown syntax.
 
+Use **Quill-Editor Starter → Settings** (⌘,) to choose the editor font and
+text size. Preferences are kept between launches; Restore Defaults returns to
+the system font at 18 pt.
+
 The build produces a local, ad-hoc-signed app in `dist`. To work on the source,
 open `Package.swift` in Xcode.
 
@@ -31,6 +35,7 @@ open `Package.swift` in Xcode.
 - `QuillEditorApp.swift` defines the app and native document lifecycle.
 - `MarkdownDocument.swift` reads and writes UTF-8 Markdown.
 - `EditorView.swift` contains the writing view.
+- `EditorSettings.swift` contains the font and text-size preferences.
 - `TextMetrics.swift` calculates the word count.
 
 ## Tests

@@ -6,5 +6,7 @@ import SwiftUI
             EditorView(text: file.$document.text)
         }
         .defaultSize(width: 900, height: 650)
+
+        Settings { EditorSettings() }
     }
 }

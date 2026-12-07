@@ -2,6 +2,16 @@ import SwiftUI
 
 struct EditorView: View {
     @Binding var text: String
+    @AppStorage("editorFont") private var fontName = "System"
+    @AppStorage("editorFontSize") private var fontSize = 18.0
+
+    private var editorFont: Font {
+        switch fontName {
+        case "Serif": return .system(size: fontSize, design: .serif)
+        case "Monospaced": return .system(size: fontSize, design: .monospaced)
+        default: return .system(size: fontSize)
+        }
+    }
 
     var body: some View {
         let wordCount = TextMetrics.wordCount(text)
@@ -9,7 +19,7 @@ struct EditorView: View {
 
         VStack(spacing: 0) {
             TextEditor(text: $text)
-                .font(.system(size: 18))
+                .font(editorFont)
                 .padding(24)
                 .accessibilityLabel("Markdown source")
 
