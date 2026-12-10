@@ -4,24 +4,14 @@ struct EditorView: View {
     @Binding var text: String
     @AppStorage("editorFont") private var fontName = "System"
     @AppStorage("editorFontSize") private var fontSize = 18.0
-
-    private var editorFont: Font {
-        switch fontName {
-        case "Serif": return .system(size: fontSize, design: .serif)
-        case "Monospaced": return .system(size: fontSize, design: .monospaced)
-        default: return .system(size: fontSize)
-        }
-    }
+    @State private var command: EditorCommand?
 
     var body: some View {
         let wordCount = TextMetrics.wordCount(text)
         let characterCount = text.count
 
         VStack(spacing: 0) {
-            TextEditor(text: $text)
-                .font(editorFont)
-                .padding(24)
-                .accessibilityLabel("Markdown source")
+            MarkdownEditor(text: $text, fontName: fontName, fontSize: fontSize, command: $command)
 
             Divider()
 
@@ -40,5 +30,8 @@ struct EditorView: View {
             .padding(.vertical, 8)
         }
         .frame(minWidth: 600, minHeight: 400)
+        .focusedSceneValue(\.editorActions, EditorActions(find: {
+            command = EditorCommand(kind: .find)
+        }))
     }
 }

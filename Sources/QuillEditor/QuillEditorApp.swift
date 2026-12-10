@@ -17,6 +17,7 @@ import SwiftUI
                 .preferredColorScheme(colorScheme)
         }
         .defaultSize(width: 900, height: 650)
+        .commands { EditorCommands() }
 
         Settings {
             EditorSettings()
