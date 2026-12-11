@@ -2,6 +2,7 @@ import SwiftUI
 
 struct EditorActions {
     var find: () -> Void
+    var format: (MarkdownFormat) -> Void
 }
 
 private struct EditorActionsKey: FocusedValueKey {
@@ -22,6 +23,17 @@ struct EditorCommands: Commands {
         CommandGroup(after: .textEditing) {
             Button("Find and Replace…") { actions?.find() }
                 .keyboardShortcut("f")
+                .disabled(actions == nil)
+        }
+        CommandMenu("Format") {
+            Button("Bold") { actions?.format(.bold) }
+                .keyboardShortcut("b")
+                .disabled(actions == nil)
+            Button("Italic") { actions?.format(.italic) }
+                .keyboardShortcut("i")
+                .disabled(actions == nil)
+            Button("Link") { actions?.format(.link) }
+                .keyboardShortcut("k")
                 .disabled(actions == nil)
         }
     }

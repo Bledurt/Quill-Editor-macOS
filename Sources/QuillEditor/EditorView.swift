@@ -32,6 +32,8 @@ struct EditorView: View {
         .frame(minWidth: 600, minHeight: 400)
         .focusedSceneValue(\.editorActions, EditorActions(find: {
             command = EditorCommand(kind: .find)
+        }, format: { style in
+            command = EditorCommand(kind: .format(style))
         }))
     }
 }

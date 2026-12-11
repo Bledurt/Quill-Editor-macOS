@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct EditorCommand {
-    enum Kind { case find }
+    enum Kind { case find, format(MarkdownFormat) }
     let id = UUID()
     let kind: Kind
 }
@@ -103,6 +103,14 @@ struct EditorCommand {
                 let item = NSMenuItem()
                 item.tag = NSTextFinder.Action.showReplaceInterface.rawValue
                 textView.performFindPanelAction(item)
+            case .format(let style):
+                guard textView.isEditable,
+                      let edit = style.edit(in: textView.string, selection: textView.selectedRange()) else { return }
+                textView.breakUndoCoalescing()
+                textView.insertText(edit.replacement, replacementRange: edit.range)
+                textView.setSelectedRange(edit.selection)
+                textView.breakUndoCoalescing()
+                textView.undoManager?.setActionName(style.rawValue)
             }
         }
     }

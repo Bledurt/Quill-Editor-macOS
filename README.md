@@ -19,6 +19,10 @@ New documents save as `.md`; existing `.md`, `.markdown`, and UTF-8 `.txt`
 files can be opened. Editing uses native text selection and undo/redo.
 Use **Edit → Find and Replace** (⌘F) to search the current document and
 replace text with the native find bar.
+The **Format** menu inserts Markdown for bold (⌘B), italic (⌘I), and links
+(⌘K). Select text first, or use a shortcut at the caret to insert markup.
+Link insertion selects the URL so you can type the destination immediately.
+Formatting supports native undo/redo.
 
 Live word and character counts appear below the editor. The word count uses
 letter/number sequences, keeps contractions and hyphenated words together, and
@@ -38,6 +42,8 @@ open `Package.swift` in Xcode.
 - `MarkdownDocument.swift` reads and writes UTF-8 Markdown.
 - `EditorView.swift` contains the writing view.
 - `MarkdownEditor.swift` embeds the native AppKit editor and find bar.
+- `MarkdownFormatting.swift` builds Markdown edits without changing
+  surrounding text.
 - `EditorCommands.swift` routes commands to the active document.
 - `EditorSettings.swift` contains the appearance, font, and text-size preferences.
 - `TextMetrics.swift` calculates the word count.
