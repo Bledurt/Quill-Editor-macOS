@@ -1,4 +1,5 @@
 import SwiftUI
+import QuillEditorCore
 
 struct EditorView: View {
     @Binding var text: String

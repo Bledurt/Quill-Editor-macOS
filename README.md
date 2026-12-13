@@ -36,6 +36,12 @@ Restore Defaults returns to system appearance and the system font at 18 pt.
 The build produces a local, ad-hoc-signed app in `dist`. To work on the source,
 open `Package.swift` in Xcode.
 
+## Library core
+
+`QuillEditorCore` defines projects, nested writing groups, and ordered sheets
+with stable UUIDs. Sheet titles and previews come from their Markdown body
+without changing the original text. The core imports Foundation only.
+
 ## Source
 
 - `QuillEditorApp.swift` defines the app and native document lifecycle.
@@ -46,7 +52,7 @@ open `Package.swift` in Xcode.
   surrounding text.
 - `EditorCommands.swift` routes commands to the active document.
 - `EditorSettings.swift` contains the appearance, font, and text-size preferences.
-- `TextMetrics.swift` calculates the word count.
+- `Sources/QuillEditorCore` contains the library models and shared text metrics.
 
 ## Tests
 

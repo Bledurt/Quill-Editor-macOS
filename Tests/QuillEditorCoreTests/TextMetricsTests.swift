@@ -1,5 +1,5 @@
 import XCTest
-@testable import QuillEditor
+import QuillEditorCore
 
 final class TextMetricsTests: XCTestCase {
     func testEmptyTextAndFormattingDoNotCountAsWords() {

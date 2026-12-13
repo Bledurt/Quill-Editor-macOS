@@ -6,7 +6,9 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [.executable(name: "Quill-Editor-Starter", targets: ["QuillEditor"])],
     targets: [
-        .executableTarget(name: "QuillEditor"),
-        .testTarget(name: "QuillEditorTests", dependencies: ["QuillEditor"])
+        .target(name: "QuillEditorCore"),
+        .executableTarget(name: "QuillEditor", dependencies: ["QuillEditorCore"]),
+        .testTarget(name: "QuillEditorTests", dependencies: ["QuillEditor"]),
+        .testTarget(name: "QuillEditorCoreTests", dependencies: ["QuillEditorCore"])
     ]
 )
