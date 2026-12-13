@@ -5,3 +5,11 @@ DerivedData/
 .DS_Store
 *.xcuserstate
 xcuserdata/
+
+# Local writing libraries and their SQLite sidecar files.
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.db-*

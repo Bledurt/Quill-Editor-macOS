@@ -1,0 +1,126 @@
+import Foundation
+import CSQLite
+import XCTest
+import QuillEditorCore
+
+final class LibraryRepositoryTests: XCTestCase {
+    private var directory: URL!
+    private var url: URL { directory.appendingPathComponent("Library.sqlite3") }
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("QuillCoreTests-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try FileManager.default.removeItem(at: directory) }
+
+    func testFreshLibrariesStartEmpty() throws {
+        let repository = try LibraryRepository(url: url)
+        XCTAssertTrue(try repository.projects().isEmpty)
+        XCTAssertTrue(try repository.groups().isEmpty)
+        XCTAssertTrue(try repository.sheets().isEmpty)
+    }
+
+    func testProjectAndDefaultGroupsSurviveReopening() throws {
+        let title = "Żółć's book'; DROP TABLE sheets; --"
+        var projectID: UUID!
+        var originalGroups: [WritingGroup] = []
+        do {
+            let repository = try LibraryRepository(url: url)
+            projectID = try repository.createProject(title: title, goal: 10000)
+            originalGroups = try repository.groups()
+        }
+        let reopened = try LibraryRepository(url: url)
+        let project = try XCTUnwrap(reopened.projects().first)
+        XCTAssertEqual(project.id, projectID)
+        XCTAssertEqual(project.title, title)
+        XCTAssertEqual(project.goal, 10000)
+        XCTAssertEqual(project.color, "purple")
+        XCTAssertEqual(try reopened.groups(), originalGroups)
+        XCTAssertEqual(originalGroups.map(\.title), ["Draft", "Research"])
+        XCTAssertEqual(originalGroups.map(\.isExtra), [false, true])
+        XCTAssertTrue(originalGroups.allSatisfy { $0.projectID == projectID && $0.parentID == nil })
+        XCTAssertTrue(try reopened.sheets().isEmpty)
+    }
+
+    func testGroupedAndInboxSheetsPreserveExactUnicodeAndOrdering() throws {
+        let body = "# Żółć 👩🏽‍💻\n\ncafe\u{301} 日本語\0After a null."
+        var ids: [UUID] = []
+        var groupID: UUID!
+        do {
+            let repository = try LibraryRepository(url: url)
+            _ = try repository.createProject(title: "Book")
+            groupID = try XCTUnwrap(repository.groups().first { !$0.isExtra }?.id)
+            ids.append(try repository.createSheet(groupID: groupID, body: body))
+            ids.append(try repository.createSheet(groupID: nil, body: "Inbox"))
+            ids.append(try repository.createSheet(groupID: groupID, body: "Last"))
+        }
+        let sheets = try LibraryRepository(url: url).sheets()
+        XCTAssertEqual(sheets.map(\.id), ids)
+        XCTAssertEqual(sheets.map(\.position), [0, 1, 2])
+        XCTAssertEqual(sheets.first?.groupID, groupID)
+        XCTAssertNil(sheets[1].groupID)
+        XCTAssertEqual(Array(try XCTUnwrap(sheets.first).body.utf8), Array(body.utf8))
+    }
+
+    func testBatchSavesPersistAcrossReopening() throws {
+        var ids: [UUID] = []
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        do {
+            let repository = try LibraryRepository(url: url)
+            ids = try (0..<2).map { _ in try repository.createSheet(groupID: nil) }
+            try repository.saveBodies([ids[0]: "First edit", ids[1]: "Second edit"], now: now)
+        }
+        let sheets = try LibraryRepository(url: url).sheets()
+        XCTAssertEqual(sheets.map(\.body), ["First edit", "Second edit"])
+        XCTAssertTrue(sheets.allSatisfy { $0.updatedAt == now })
+    }
+
+    func testFailedBatchRollsBackEarlierUpdates() throws {
+        let repository = try LibraryRepository(url: url)
+        let id = try repository.createSheet(groupID: nil, body: "original")
+        let original = try repository.sheets()
+        // The missing ID sorts after a generated UUID, so an UPDATE happens before the failure.
+        let missing = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
+        XCTAssertThrowsError(try repository.saveBodies([id: "changed", missing: "missing"]))
+        XCTAssertEqual(try repository.sheets(), original)
+    }
+
+    func testTextNormalizationChangesAreSavedButIdenticalBytesKeepTheirTimestamp() throws {
+        let repository = try LibraryRepository(url: url)
+        let id = try repository.createSheet(groupID: nil, body: "café")
+        let body = "cafe\u{301}"
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        try repository.saveBodies([id: body], now: now)
+        let updated = try XCTUnwrap(repository.sheets().first)
+        XCTAssertEqual(Array(updated.body.utf8), Array(body.utf8))
+        XCTAssertEqual(updated.updatedAt, now)
+        try repository.saveBodies([id: body], now: now.addingTimeInterval(60))
+        XCTAssertEqual(try repository.sheets().first?.updatedAt, now)
+    }
+
+    func testMissingGroupsCannotCreateOrphanedSheets() throws {
+        let repository = try LibraryRepository(url: url)
+        XCTAssertThrowsError(try repository.createSheet(groupID: UUID(), body: "Keep me"))
+        XCTAssertTrue(try repository.sheets().isEmpty)
+    }
+
+    func testNewerSchemasAreRejectedWithoutChangingTheFile() throws {
+        var raw: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &raw), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(raw, "PRAGMA user_version = 99", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(raw)
+        let original = try Data(contentsOf: url)
+        XCTAssertThrowsError(try LibraryRepository(url: url)) { error in
+            guard case LibraryError.newerSchema(99) = error else { return XCTFail("Unexpected error: \(error)") }
+        }
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
+
+    func testCorruptFilesAreNotOverwritten() throws {
+        let original = Data("This is not a SQLite library".utf8)
+        try original.write(to: url)
+        XCTAssertThrowsError(try LibraryRepository(url: url))
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
+}

@@ -40,7 +40,12 @@ open `Package.swift` in Xcode.
 
 `QuillEditorCore` defines projects, nested writing groups, and ordered sheets
 with stable UUIDs. Sheet titles and previews come from their Markdown body
-without changing the original text. The core imports Foundation only.
+without changing the original text. Its SQLite repository creates projects
+and sheets, preserves their ordering, and saves batches of edits atomically.
+The core uses Foundation and the system SQLite library, with no UI dependency.
+
+The library backend is covered by persistence tests. The project-library
+interface is still to be built; the current app edits individual Markdown files.
 
 ## Source
 
@@ -52,7 +57,8 @@ without changing the original text. The core imports Foundation only.
   surrounding text.
 - `EditorCommands.swift` routes commands to the active document.
 - `EditorSettings.swift` contains the appearance, font, and text-size preferences.
-- `Sources/QuillEditorCore` contains the library models and shared text metrics.
+- `Sources/QuillEditorCore` contains library models, text metrics, and SQLite storage.
+- `Sources/CSQLite` exposes the system SQLite headers to Swift.
 
 ## Tests
 

@@ -6,9 +6,10 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [.executable(name: "Quill-Editor-Starter", targets: ["QuillEditor"])],
     targets: [
-        .target(name: "QuillEditorCore"),
+        .systemLibrary(name: "CSQLite"),
+        .target(name: "QuillEditorCore", dependencies: ["CSQLite"]),
         .executableTarget(name: "QuillEditor", dependencies: ["QuillEditorCore"]),
         .testTarget(name: "QuillEditorTests", dependencies: ["QuillEditor"]),
-        .testTarget(name: "QuillEditorCoreTests", dependencies: ["QuillEditorCore"])
+        .testTarget(name: "QuillEditorCoreTests", dependencies: ["QuillEditorCore", "CSQLite"])
     ]
 )
