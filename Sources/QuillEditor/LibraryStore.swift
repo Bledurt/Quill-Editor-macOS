@@ -1,0 +1,140 @@
+import Foundation
+import Combine
+import QuillEditorCore
+
+enum LibrarySelection: Hashable {
+    case inbox, project(UUID)
+}
+
+@MainActor final class LibraryStore: ObservableObject {
+    @Published private(set) var projects: [Project] = []
+    @Published private(set) var groups: [WritingGroup] = []
+    @Published private(set) var sheets: [Sheet] = []
+    @Published private(set) var selection: LibrarySelection = .inbox
+    @Published private(set) var selectedSheetID: UUID?
+    @Published private(set) var startupError: String?
+    @Published private(set) var hasUnsavedChanges = false
+    @Published var errorMessage: String?
+    let libraryURL: URL
+    private var repository: LibraryRepository?
+    private var pending: [UUID: String] = [:]
+
+    static var defaultURL: URL {
+        let directory: URL
+        if let path = ProcessInfo.processInfo.environment["QUILL_LIBRARY_DIR"] {
+            directory = URL(fileURLWithPath: path, isDirectory: true)
+        } else {
+            directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Quill-Editor-Starter", isDirectory: true)
+        }
+        return directory.appendingPathComponent("Library.sqlite3")
+    }
+
+    init(url: URL) {
+        libraryURL = url
+        do {
+            repository = try LibraryRepository(url: url)
+            try reload()
+            if visibleSheets.isEmpty, let first = projects.first { selection = .project(first.id) }
+            selectedSheetID = visibleSheets.first?.id
+        } catch { startupError = error.localizedDescription }
+    }
+
+    var title: String {
+        switch selection {
+        case .inbox: return "Inbox"
+        case .project(let id): return projects.first { $0.id == id }?.title ?? "Project"
+        }
+    }
+
+    var visibleSheets: [Sheet] {
+        switch selection {
+        case .inbox: return sheets.filter { $0.groupID == nil && $0.deletedAt == nil }
+        case .project(let id):
+            let ids = Set(groups.filter { $0.projectID == id }.map(\.id))
+            return sheets.filter { $0.deletedAt == nil && $0.groupID.map(ids.contains) == true }
+        }
+    }
+
+    var selectedSheet: Sheet? { sheets.first { $0.id == selectedSheetID } }
+    func body(for id: UUID) -> String { sheets.first { $0.id == id }?.body ?? "" }
+
+    func selectCollection(_ selection: LibrarySelection) {
+        guard selection != self.selection, save() else { return }
+        self.selection = selection
+        selectedSheetID = visibleSheets.first?.id
+    }
+
+    func selectSheet(_ id: UUID?) {
+        guard id != selectedSheetID, id == nil || visibleSheets.contains(where: { $0.id == id }), save() else { return }
+        selectedSheetID = id
+    }
+
+    func updateBody(_ id: UUID, body: String) {
+        guard let index = sheets.firstIndex(where: { $0.id == id }),
+              sheets[index].deletedAt == nil, !sheets[index].body.utf8.elementsEqual(body.utf8) else { return }
+        sheets[index].body = body
+        sheets[index].updatedAt = Date()
+        pending[id] = body
+        hasUnsavedChanges = true
+    }
+
+    @discardableResult func save() -> Bool {
+        guard !pending.isEmpty else { return true }
+        do {
+            guard let repository else { throw LibraryError.database("The library is unavailable.") }
+            try repository.saveBodies(pending)
+            pending.removeAll()
+            hasUnsavedChanges = false
+            errorMessage = nil
+            return true
+        } catch {
+            errorMessage = "Your edits are still in memory. " + error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult func createProject(title: String) -> Bool {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard startupError == nil, !title.isEmpty, save(), let repository else { return false }
+        do {
+            let id = try repository.createProject(title: title)
+            try reload()
+            selection = .project(id)
+            selectedSheetID = visibleSheets.first?.id
+            errorMessage = nil
+            return true
+        } catch { errorMessage = error.localizedDescription; return false }
+    }
+
+    @discardableResult func newSheet() -> Bool {
+        guard startupError == nil, save(), let repository else { return false }
+        let groupID: UUID?
+        switch selection {
+        case .inbox: groupID = nil
+        case .project(let id):
+            guard let group = groups.first(where: { $0.projectID == id && !$0.isExtra && $0.parentID == nil }) else {
+                errorMessage = "This project has no manuscript group."
+                return false
+            }
+            groupID = group.id
+        }
+        do {
+            let id = try repository.createSheet(groupID: groupID)
+            try reload()
+            selectedSheetID = id
+            errorMessage = nil
+            return true
+        } catch { errorMessage = error.localizedDescription; return false }
+    }
+
+    private func reload() throws {
+        guard let repository else { return }
+        let projects = try repository.projects()
+        let groups = try repository.groups()
+        let sheets = try repository.sheets()
+        self.projects = projects
+        self.groups = groups
+        self.sheets = sheets
+    }
+}

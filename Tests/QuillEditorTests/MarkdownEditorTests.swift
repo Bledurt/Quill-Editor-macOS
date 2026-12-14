@@ -40,6 +40,34 @@ final class MarkdownEditorTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
         XCTAssertEqual(editor.buffer.text, "reloaded")
     }
+
+    @MainActor func testSwitchingSheetsWithMatchingBodiesClearsUndo() throws {
+        let editor = EditorHarness(text: "original")
+        defer { editor.close() }
+        let first = UUID()
+        let second = UUID()
+        editor.show(fontSize: 18, contentID: first)
+        let view = try editor.waitForUpdate(text: "original", fontSize: 18, contentID: first)
+        let undo = try XCTUnwrap(view.undoManager)
+        editor.replaceText(in: view, range: NSRange(location: 0, length: 8), with: "matching")
+        XCTAssertTrue(undo.canUndo)
+        editor.show(fontSize: 18, contentID: second)
+        let updated = try editor.waitForUpdate(text: "matching", fontSize: 18, contentID: second)
+        XCTAssertTrue(updated === view)
+        XCTAssertFalse(undo.canUndo)
+        XCTAssertEqual(updated.selectedRange(), NSRange(location: 0, length: 0))
+    }
+
+    @MainActor func testReloadingCanonicalEquivalentsUpdatesTheExactSourceBytes() throws {
+        let editor = EditorHarness(text: "café")
+        defer { editor.close() }
+        _ = try editor.waitForUpdate(text: "café", fontSize: 18)
+        let body = "cafe\u{301}"
+        editor.buffer.text = body
+        editor.show(fontSize: 18)
+        let view = try editor.waitForUpdate(text: body, fontSize: 18)
+        XCTAssertEqual(Array(view.string.utf8), Array(body.utf8))
+    }
 }
 
 @MainActor private final class TextBuffer {
@@ -61,15 +89,16 @@ final class MarkdownEditorTests: XCTestCase {
         window.contentView = host
     }
 
-    func show(fontSize: Double) {
-        host.rootView = Self.editor(buffer: buffer, fontSize: fontSize)
+    func show(fontSize: Double, contentID: UUID? = nil) {
+        host.rootView = Self.editor(buffer: buffer, fontSize: fontSize, contentID: contentID)
     }
 
-    func waitForUpdate(text: String, fontSize: CGFloat) throws -> NSTextView {
+    func waitForUpdate(text: String, fontSize: CGFloat, contentID: UUID? = nil) throws -> NSTextView {
         let deadline = Date().addingTimeInterval(2)
         repeat {
             host.layoutSubtreeIfNeeded()
-            if let view = findTextView(in: host), view.string == text, view.font?.pointSize == fontSize {
+            if let view = findTextView(in: host), view.string.utf8.elementsEqual(text.utf8), view.font?.pointSize == fontSize,
+               let coordinator = view.delegate as? MarkdownEditor.Coordinator, coordinator.contentID == contentID {
                 window.makeFirstResponder(view)
                 return view
             }
@@ -89,8 +118,8 @@ final class MarkdownEditorTests: XCTestCase {
 
     func close() { window.close() }
 
-    private static func editor(buffer: TextBuffer, fontSize: Double) -> MarkdownEditor {
-        MarkdownEditor(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), fontName: "System", fontSize: fontSize, command: .constant(nil))
+    private static func editor(buffer: TextBuffer, fontSize: Double, contentID: UUID? = nil) -> MarkdownEditor {
+        MarkdownEditor(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), fontName: "System", fontSize: fontSize, contentID: contentID, command: .constant(nil))
     }
 
     private func findTextView(in root: NSView) -> NSTextView? {

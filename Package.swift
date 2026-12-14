@@ -9,7 +9,7 @@ let package = Package(
         .systemLibrary(name: "CSQLite"),
         .target(name: "QuillEditorCore", dependencies: ["CSQLite"]),
         .executableTarget(name: "QuillEditor", dependencies: ["QuillEditorCore"]),
-        .testTarget(name: "QuillEditorTests", dependencies: ["QuillEditor"]),
+        .testTarget(name: "QuillEditorTests", dependencies: ["QuillEditor", "QuillEditorCore", "CSQLite"]),
         .testTarget(name: "QuillEditorCoreTests", dependencies: ["QuillEditorCore", "CSQLite"])
     ]
 )

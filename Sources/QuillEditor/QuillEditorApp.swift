@@ -1,6 +1,7 @@
 import SwiftUI
 
 @main struct QuillEditorApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @AppStorage("appearance") private var appearance = "system"
 
     private var colorScheme: ColorScheme? {
@@ -17,7 +18,13 @@ import SwiftUI
                 .preferredColorScheme(colorScheme)
         }
         .defaultSize(width: 900, height: 650)
-        .commands { EditorCommands() }
+        .commands { EditorCommands(); LibraryCommands() }
+
+        Window("Library", id: "library") {
+            LibraryView(store: delegate.library())
+                .preferredColorScheme(colorScheme)
+        }
+        .defaultSize(width: 1250, height: 760)
 
         Settings {
             EditorSettings()

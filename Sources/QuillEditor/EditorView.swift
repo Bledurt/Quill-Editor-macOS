@@ -3,6 +3,7 @@ import QuillEditorCore
 
 struct EditorView: View {
     @Binding var text: String
+    var contentID: UUID? = nil
     @AppStorage("editorFont") private var fontName = "System"
     @AppStorage("editorFontSize") private var fontSize = 18.0
     @State private var command: EditorCommand?
@@ -12,7 +13,7 @@ struct EditorView: View {
         let characterCount = text.count
 
         VStack(spacing: 0) {
-            MarkdownEditor(text: $text, fontName: fontName, fontSize: fontSize, command: $command)
+            MarkdownEditor(text: $text, fontName: fontName, fontSize: fontSize, contentID: contentID, command: $command)
 
             Divider()
 

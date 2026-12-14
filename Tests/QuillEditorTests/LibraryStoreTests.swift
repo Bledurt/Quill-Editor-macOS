@@ -1,0 +1,139 @@
+import Foundation
+import CSQLite
+import XCTest
+import QuillEditorCore
+@testable import QuillEditor
+
+final class LibraryStoreTests: XCTestCase {
+    @MainActor func testProjectSheetsAndEditsSurviveReopening() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.createProject(title: "  My book  "))
+            XCTAssertEqual(store.projects.first?.title, "My book")
+            XCTAssertTrue(store.newSheet())
+            let id = try XCTUnwrap(store.selectedSheetID)
+            let body = "# Żółć 👩🏽‍💻\n\ncafe\u{301}\0More text."
+            store.updateBody(id, body: body)
+            XCTAssertTrue(store.hasUnsavedChanges)
+            XCTAssertTrue(store.save())
+            XCTAssertFalse(store.hasUnsavedChanges)
+
+            let reopened = LibraryStore(url: url)
+            XCTAssertEqual(reopened.projects, store.projects)
+            XCTAssertEqual(reopened.selectedSheetID, id)
+            XCTAssertEqual(Array(reopened.body(for: id).utf8), Array(body.utf8))
+        }
+    }
+
+    @MainActor func testSwitchingSheetsSavesThePendingBuffer() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.newSheet())
+            let first = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(first, body: "First")
+            XCTAssertTrue(store.newSheet())
+            let second = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(second, body: "Second")
+            store.selectSheet(first)
+            XCTAssertFalse(store.hasUnsavedChanges)
+            XCTAssertEqual(store.selectedSheetID, first)
+            XCTAssertEqual(try LibraryRepository(url: url).sheets().map(\.body), ["First", "Second"])
+        }
+    }
+
+    @MainActor func testInboxAndProjectCollectionsStaySeparate() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.createProject(title: "Book"))
+            let project = try XCTUnwrap(store.projects.first)
+            XCTAssertTrue(store.newSheet())
+            let manuscript = try XCTUnwrap(store.selectedSheet)
+            XCTAssertNotNil(manuscript.groupID)
+            store.updateBody(manuscript.id, body: "Manuscript")
+            store.selectCollection(.inbox)
+            XCTAssertTrue(store.visibleSheets.isEmpty)
+            XCTAssertTrue(store.newSheet())
+            let inbox = try XCTUnwrap(store.selectedSheet)
+            XCTAssertNil(inbox.groupID)
+            store.selectCollection(.project(project.id))
+            XCTAssertEqual(store.visibleSheets.map(\.id), [manuscript.id])
+        }
+    }
+
+    @MainActor func testSaveFailuresKeepTextAndBlockNavigationUntilRetrySucceeds() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.createProject(title: "Book"))
+            let selection = store.selection
+            XCTAssertTrue(store.newSheet())
+            let first = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(first, body: "Original")
+            XCTAssertTrue(store.newSheet())
+            let second = try XCTUnwrap(store.selectedSheetID)
+            store.selectSheet(first)
+            try executeSQL("CREATE TRIGGER reject_updates BEFORE UPDATE ON sheets BEGIN SELECT RAISE(FAIL, 'Injected write failure'); END", at: url)
+
+            store.updateBody(first, body: "Unsaved 👩🏽‍💻")
+            store.selectSheet(second)
+            XCTAssertEqual(store.selectedSheetID, first)
+            store.selectCollection(.inbox)
+            XCTAssertEqual(store.selection, selection)
+            XCTAssertEqual(store.body(for: first), "Unsaved 👩🏽‍💻")
+            XCTAssertTrue(store.hasUnsavedChanges)
+            XCTAssertNotNil(store.errorMessage)
+            XCTAssertEqual(try LibraryRepository(url: url).sheets().first?.body, "Original")
+
+            try executeSQL("DROP TRIGGER reject_updates", at: url)
+            XCTAssertTrue(store.save())
+            XCTAssertFalse(store.hasUnsavedChanges)
+            XCTAssertNil(store.errorMessage)
+            store.selectSheet(second)
+            XCTAssertEqual(store.selectedSheetID, second)
+            XCTAssertEqual(try LibraryRepository(url: url).sheets().first?.body, "Unsaved 👩🏽‍💻")
+        }
+    }
+
+    @MainActor func testCanonicallyEquivalentEditsPreserveTheirExactBytes() throws {
+        try withTemporaryLibrary { url in
+            let repository = try LibraryRepository(url: url)
+            let id = try repository.createSheet(groupID: nil, body: "café")
+            let store = LibraryStore(url: url)
+            let body = "cafe\u{301}"
+            store.updateBody(id, body: body)
+            XCTAssertTrue(store.hasUnsavedChanges)
+            XCTAssertTrue(store.save())
+            XCTAssertEqual(Array(try XCTUnwrap(repository.sheets().first).body.utf8), Array(body.utf8))
+        }
+    }
+
+    @MainActor func testStartupErrorsDoNotCreateOrOverwriteData() throws {
+        try withTemporaryLibrary { url in
+            let original = Data("Not a library".utf8)
+            try original.write(to: url)
+            let store = LibraryStore(url: url)
+            XCTAssertNotNil(store.startupError)
+            XCTAssertFalse(store.createProject(title: "Book"))
+            XCTAssertFalse(store.newSheet())
+            XCTAssertEqual(try Data(contentsOf: url), original)
+        }
+    }
+}
+
+@MainActor private func withTemporaryLibrary(_ body: (URL) throws -> Void) throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("QuillStoreTests-\(UUID())")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try body(directory.appendingPathComponent("Library.sqlite3"))
+}
+
+private func executeSQL(_ sql: String, at url: URL) throws {
+    var db: OpaquePointer?
+    guard sqlite3_open(url.path, &db) == SQLITE_OK else {
+        if let db { sqlite3_close(db) }
+        throw LibraryError.database("Cannot open the test library.")
+    }
+    defer { sqlite3_close(db) }
+    guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+        throw LibraryError.database(String(cString: sqlite3_errmsg(db)))
+    }
+}

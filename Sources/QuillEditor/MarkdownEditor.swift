@@ -11,6 +11,7 @@ struct EditorCommand {
     @Binding var text: String
     var fontName: String
     var fontSize: Double
+    var contentID: UUID? = nil
     @Binding var command: EditorCommand?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -47,7 +48,10 @@ struct EditorCommand {
         let coordinator = context.coordinator
         coordinator.parent = self
         guard let view = coordinator.textView else { return }
-        if view.string != text {
+        let switched = coordinator.contentID != contentID
+        coordinator.contentID = contentID
+        let textChanged = !view.string.utf8.elementsEqual(text.utf8)
+        if textChanged {
             let selection = view.selectedRange()
             coordinator.updating = true
             view.string = text
@@ -55,6 +59,13 @@ struct EditorCommand {
             let location = min(selection.location, view.string.utf16.count)
             view.setSelectedRange(NSRange(location: location, length: min(selection.length, view.string.utf16.count - location)))
             coordinator.updating = false
+        }
+        if switched {
+            view.breakUndoCoalescing()
+            view.undoManager?.removeAllActions()
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
         }
         let font = editorFont()
         if view.font != font { view.font = font }
@@ -64,11 +75,13 @@ struct EditorCommand {
 
         if let command, coordinator.handledCommand != command.id {
             coordinator.handledCommand = command.id
+            let requestedContentID = contentID
             DispatchQueue.main.async {
                 guard coordinator.parent.command?.id == command.id else { return }
-                scroll.window?.makeFirstResponder(view)
+                defer { if coordinator.parent.command?.id == command.id { coordinator.parent.command = nil } }
+                guard coordinator.contentID == requestedContentID, let window = scroll.window else { return }
+                window.makeFirstResponder(view)
                 coordinator.execute(command.kind)
-                if coordinator.parent.command?.id == command.id { coordinator.parent.command = nil }
             }
         }
     }
@@ -88,6 +101,7 @@ struct EditorCommand {
         weak var textView: NSTextView?
         var updating = false
         var handledCommand: UUID?
+        var contentID: UUID?
 
         init(_ parent: MarkdownEditor) { self.parent = parent }
 

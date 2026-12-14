@@ -1,0 +1,46 @@
+import SwiftUI
+
+struct LibraryActions {
+    var newProject: () -> Void
+    var newSheet: () -> Void
+    var save: () -> Void
+    var canCreate: Bool
+    var canSave: Bool
+}
+
+private struct LibraryActionsKey: FocusedValueKey {
+    typealias Value = LibraryActions
+}
+
+extension FocusedValues {
+    var libraryActions: LibraryActions? {
+        get { self[LibraryActionsKey.self] }
+        set { self[LibraryActionsKey.self] = newValue }
+    }
+}
+
+struct LibraryCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+    @FocusedValue(\.libraryActions) private var actions
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("Open Library") { openWindow(id: "library") }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+            if let actions {
+                Button("New Library Sheet", action: actions.newSheet)
+                    .keyboardShortcut("n", modifiers: [.command, .option]).disabled(!actions.canCreate)
+                Button("New Project…", action: actions.newProject)
+                    .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!actions.canCreate)
+            }
+        }
+        if let actions {
+            CommandGroup(replacing: .saveItem) {
+                Button("Close Window") { NSApplication.shared.keyWindow?.performClose(nil) }
+                    .keyboardShortcut("w")
+                Button("Save Library", action: actions.save)
+                    .keyboardShortcut("s").disabled(!actions.canSave)
+            }
+        }
+    }
+}

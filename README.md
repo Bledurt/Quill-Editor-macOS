@@ -33,6 +33,22 @@ Use **Quill-Editor Starter → Settings** (⌘,) to choose the editor font, text
 size, and system/light/dark appearance. Preferences are kept between launches;
 Restore Defaults returns to system appearance and the system font at 18 pt.
 
+## Project library
+
+Choose **File → Open Library** (⇧⌘L) for the three-pane project, sheet, and
+editor workspace. Create a project, add sheets, or use Inbox for unfiled writing.
+New project sheets go into its Draft group. Sheet titles come from their text.
+
+Use **Save Library** (⌘S) to save edits. Switching sheets or projects, closing
+the library, leaving the app, and quitting also save pending edits. A failed
+save keeps the buffer in memory and offers Retry Save; quitting is cancelled
+until the library edits are saved. Undo history resets when changing sheets.
+
+Library data is stored in
+`~/Library/Application Support/dev.quilleditor.starter.mac/Library.sqlite3`.
+For isolated development, launch with `QUILL_LIBRARY_DIR` set to a temporary
+directory. Individual Markdown documents still use the standard File menu.
+
 The build produces a local, ad-hoc-signed app in `dist`. To work on the source,
 open `Package.swift` in Xcode.
 
@@ -44,12 +60,14 @@ without changing the original text. Its SQLite repository creates projects
 and sheets, preserves their ordering, and saves batches of edits atomically.
 The core uses Foundation and the system SQLite library, with no UI dependency.
 
-The library backend is covered by persistence tests. The project-library
-interface is still to be built; the current app edits individual Markdown files.
+The library backend and save/navigation behavior are covered by persistence
+tests. The app supports both project sheets and individual Markdown documents.
 
 ## Source
 
 - `QuillEditorApp.swift` defines the app and native document lifecycle.
+- `LibraryStore.swift` manages library selection and pending editor buffers.
+- `LibraryView.swift` contains the three-pane project workspace.
 - `MarkdownDocument.swift` reads and writes UTF-8 Markdown.
 - `EditorView.swift` contains the writing view.
 - `MarkdownEditor.swift` embeds the native AppKit editor and find bar.
