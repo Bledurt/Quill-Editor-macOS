@@ -18,6 +18,7 @@ enum LibrarySelection: Hashable {
     let libraryURL: URL
     private var repository: LibraryRepository?
     private var pending: [UUID: String] = [:]
+    private var autosaveTask: Task<Void, Never>?
 
     static var defaultURL: URL {
         let directory: URL
@@ -77,9 +78,17 @@ enum LibrarySelection: Hashable {
         sheets[index].updatedAt = Date()
         pending[id] = body
         hasUnsavedChanges = true
+        autosaveTask?.cancel()
+        autosaveTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(500)) }
+            catch { return }
+            _ = self?.save()
+        }
     }
 
     @discardableResult func save() -> Bool {
+        autosaveTask?.cancel()
+        autosaveTask = nil
         guard !pending.isEmpty else { return true }
         do {
             guard let repository else { throw LibraryError.database("The library is unavailable.") }

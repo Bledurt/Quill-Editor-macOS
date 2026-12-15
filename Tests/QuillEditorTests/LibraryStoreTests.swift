@@ -5,6 +5,50 @@ import QuillEditorCore
 @testable import QuillEditor
 
 final class LibraryStoreTests: XCTestCase {
+    @MainActor func testAutosavePersistsTheLatestBufferWithoutLeavingTheSheet() async throws {
+        try await withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.newSheet())
+            let id = try XCTUnwrap(store.selectedSheetID)
+            for index in 0..<100 { store.updateBody(id, body: "Draft \(index)") }
+            let body = "# Żółć 👩🏽‍💻\n\ncafe\u{301}\0Latest edit."
+            store.updateBody(id, body: body)
+            XCTAssertTrue(store.hasUnsavedChanges)
+            XCTAssertEqual(try LibraryRepository(url: url).sheets().first?.body, "")
+
+            try await waitUntil { !store.hasUnsavedChanges }
+            XCTAssertEqual(store.selectedSheetID, id)
+            XCTAssertNil(store.errorMessage)
+            let reopened = LibraryStore(url: url)
+            XCTAssertEqual(Array(reopened.body(for: id).utf8), Array(body.utf8))
+        }
+    }
+
+    @MainActor func testFailedAutosaveKeepsEditsAndCanRecover() async throws {
+        try await withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.newSheet())
+            let id = try XCTUnwrap(store.selectedSheetID)
+            try executeSQL("CREATE TRIGGER reject_updates BEFORE UPDATE ON sheets BEGIN SELECT RAISE(FAIL, 'Injected write failure'); END", at: url)
+            store.updateBody(id, body: "Unsaved 👩🏽‍💻")
+
+            try await waitUntil { store.errorMessage != nil }
+            XCTAssertTrue(store.hasUnsavedChanges)
+            XCTAssertEqual(store.body(for: id), "Unsaved 👩🏽‍💻")
+            XCTAssertEqual(try LibraryRepository(url: url).sheets().first?.body, "")
+
+            try executeSQL("DROP TRIGGER reject_updates", at: url)
+            XCTAssertTrue(store.save())
+            XCTAssertFalse(store.hasUnsavedChanges)
+            XCTAssertNil(store.errorMessage)
+            XCTAssertEqual(try LibraryRepository(url: url).sheets().first?.body, "Unsaved 👩🏽‍💻")
+
+            store.updateBody(id, body: "Autosave after recovery")
+            try await waitUntil { !store.hasUnsavedChanges }
+            XCTAssertEqual(try LibraryRepository(url: url).sheets().first?.body, "Autosave after recovery")
+        }
+    }
+
     @MainActor func testProjectSheetsAndEditsSurviveReopening() throws {
         try withTemporaryLibrary { url in
             let store = LibraryStore(url: url)
@@ -124,6 +168,21 @@ final class LibraryStoreTests: XCTestCase {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     try body(directory.appendingPathComponent("Library.sqlite3"))
+}
+
+@MainActor private func withTemporaryLibrary(_ body: (URL) async throws -> Void) async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("QuillStoreTests-\(UUID())")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try await body(directory.appendingPathComponent("Library.sqlite3"))
+}
+
+@MainActor private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+    let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+    while !condition(), ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertTrue(condition(), "Autosave did not complete in time", file: file, line: line)
 }
 
 private func executeSQL(_ sql: String, at url: URL) throws {

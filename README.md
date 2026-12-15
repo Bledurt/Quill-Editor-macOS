@@ -39,10 +39,12 @@ Choose **File → Open Library** (⇧⌘L) for the three-pane project, sheet, an
 editor workspace. Create a project, add sheets, or use Inbox for unfiled writing.
 New project sheets go into its Draft group. Sheet titles come from their text.
 
-Use **Save Library** (⌘S) to save edits. Switching sheets or projects, closing
-the library, leaving the app, and quitting also save pending edits. A failed
-save keeps the buffer in memory and offers Retry Save; quitting is cancelled
-until the library edits are saved. Undo history resets when changing sheets.
+Library edits save automatically after a half-second pause in typing. Use
+**Save Library** (⌘S) to save immediately. Switching sheets or projects, closing
+the library, leaving the app, and quitting also save pending edits. The toolbar
+shows whether edits are saved. A failed save keeps the buffer in memory and
+offers Retry Save; quitting is cancelled until the library edits are saved.
+Undo history resets when changing sheets.
 
 Library data is stored in
 `~/Library/Application Support/dev.quilleditor.starter.mac/Library.sqlite3`.
