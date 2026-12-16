@@ -5,6 +5,40 @@ import QuillEditorCore
 @testable import QuillEditor
 
 final class LibraryStoreTests: XCTestCase {
+    @MainActor func testSearchUsesCurrentCollectionAndKeepsTheEditorBuffer() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.createProject(title: "Book"))
+            let project = store.selection
+            XCTAssertTrue(store.newSheet())
+            let first = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(first, body: "# Chapter\n\nA café in Warsaw.")
+            XCTAssertTrue(store.newSheet())
+            let second = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(second, body: "Another chapter")
+            store.search = "  CAFE  "
+            XCTAssertEqual(store.visibleSheets.map(\.id), [first])
+            XCTAssertEqual(store.selectedSheetID, second)
+            XCTAssertEqual(store.body(for: second), "Another chapter")
+            store.search = "missing"
+            XCTAssertTrue(store.visibleSheets.isEmpty)
+            XCTAssertEqual(store.selectedSheetID, second)
+            store.selectCollection(.inbox)
+            XCTAssertEqual(store.search, "")
+            XCTAssertTrue(store.visibleSheets.isEmpty)
+            XCTAssertTrue(store.newSheet())
+            store.updateBody(try XCTUnwrap(store.selectedSheetID), body: "Café in Inbox")
+            store.search = "cafe"
+            XCTAssertEqual(store.visibleSheets.count, 1)
+            store.selectCollection(project)
+            store.search = "cafe"
+            XCTAssertEqual(store.visibleSheets.map(\.id), [first])
+            XCTAssertTrue(store.newSheet())
+            XCTAssertEqual(store.search, "")
+            XCTAssertEqual(store.visibleSheets.count, 3)
+        }
+    }
+
     @MainActor func testAutosavePersistsTheLatestBufferWithoutLeavingTheSheet() async throws {
         try await withTemporaryLibrary { url in
             let store = LibraryStore(url: url)

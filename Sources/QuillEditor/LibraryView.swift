@@ -41,10 +41,22 @@ struct LibraryView: View {
                 } content: {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(store.title).font(.title2.bold()).padding()
+                        HStack {
+                            TextField("Search this collection", text: $store.search)
+                                .textFieldStyle(.roundedBorder)
+                            if !store.search.isEmpty {
+                                Button { store.search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                                    .buttonStyle(.plain).help("Clear Search").accessibilityLabel("Clear Search")
+                            }
+                        }.padding(.horizontal).padding(.bottom, 8)
                         if store.visibleSheets.isEmpty {
                             Spacer()
-                            Button("Create a Sheet") { _ = store.newSheet() }
-                                .frame(maxWidth: .infinity)
+                            if store.search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Button("Create a Sheet") { _ = store.newSheet() }
+                                    .frame(maxWidth: .infinity)
+                            } else {
+                                Text("No Matching Sheets").foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                            }
                             Spacer()
                         } else {
                             List(selection: Binding(get: { store.selectedSheetID }, set: { store.selectSheet($0) })) {

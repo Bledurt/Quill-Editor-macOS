@@ -15,6 +15,7 @@ enum LibrarySelection: Hashable {
     @Published private(set) var startupError: String?
     @Published private(set) var hasUnsavedChanges = false
     @Published var errorMessage: String?
+    @Published var search = ""
     let libraryURL: URL
     private var repository: LibraryRepository?
     private var pending: [UUID: String] = [:]
@@ -49,12 +50,15 @@ enum LibrarySelection: Hashable {
     }
 
     var visibleSheets: [Sheet] {
+        let candidates: [Sheet]
         switch selection {
-        case .inbox: return sheets.filter { $0.groupID == nil && $0.deletedAt == nil }
+        case .inbox: candidates = sheets.filter { $0.groupID == nil && $0.deletedAt == nil }
         case .project(let id):
             let ids = Set(groups.filter { $0.projectID == id }.map(\.id))
-            return sheets.filter { $0.deletedAt == nil && $0.groupID.map(ids.contains) == true }
+            candidates = sheets.filter { $0.deletedAt == nil && $0.groupID.map(ids.contains) == true }
         }
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return query.isEmpty ? candidates : candidates.filter { $0.body.localizedStandardContains(query) }
     }
 
     var selectedSheet: Sheet? { sheets.first { $0.id == selectedSheetID } }
@@ -63,6 +67,7 @@ enum LibrarySelection: Hashable {
     func selectCollection(_ selection: LibrarySelection) {
         guard selection != self.selection, save() else { return }
         self.selection = selection
+        search = ""
         selectedSheetID = visibleSheets.first?.id
     }
 
@@ -110,6 +115,7 @@ enum LibrarySelection: Hashable {
             let id = try repository.createProject(title: title)
             try reload()
             selection = .project(id)
+            search = ""
             selectedSheetID = visibleSheets.first?.id
             errorMessage = nil
             return true
@@ -131,6 +137,7 @@ enum LibrarySelection: Hashable {
         do {
             let id = try repository.createSheet(groupID: groupID)
             try reload()
+            search = ""
             selectedSheetID = id
             errorMessage = nil
             return true
