@@ -38,6 +38,8 @@ Restore Defaults returns to system appearance and the system font at 18 pt.
 Choose **File → Open Library** (⇧⌘L) for the three-pane project, sheet, and
 editor workspace. Create a project, add sheets, or use Inbox for unfiled writing.
 New project sheets go into its Draft group. Sheet titles come from their text.
+Choose Draft or Research beneath a project to browse and create sheets in that
+group. Selecting the project shows its groups together.
 Search the current collection by title or body with the search field above the
 sheet list. Filtering keeps the current sheet open until you select a result.
 

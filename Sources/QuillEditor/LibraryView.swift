@@ -34,6 +34,10 @@ struct LibraryView: View {
                         Section("Projects") {
                             ForEach(store.projects) { project in
                                 Label(project.title, systemImage: "book.closed").tag(LibrarySelection.project(project.id))
+                                ForEach(store.groups.filter { $0.projectID == project.id }) { group in
+                                    Label(group.title, systemImage: group.isExtra ? "doc.text.magnifyingglass" : "folder")
+                                        .padding(.leading, 16).tag(LibrarySelection.group(group.id))
+                                }
                             }
                         }
                     }

@@ -3,7 +3,7 @@ import Combine
 import QuillEditorCore
 
 enum LibrarySelection: Hashable {
-    case inbox, project(UUID)
+    case inbox, project(UUID), group(UUID)
 }
 
 @MainActor final class LibraryStore: ObservableObject {
@@ -46,6 +46,7 @@ enum LibrarySelection: Hashable {
         switch selection {
         case .inbox: return "Inbox"
         case .project(let id): return projects.first { $0.id == id }?.title ?? "Project"
+        case .group(let id): return groups.first { $0.id == id }?.title ?? "Group"
         }
     }
 
@@ -56,6 +57,7 @@ enum LibrarySelection: Hashable {
         case .project(let id):
             let ids = Set(groups.filter { $0.projectID == id }.map(\.id))
             candidates = sheets.filter { $0.deletedAt == nil && $0.groupID.map(ids.contains) == true }
+        case .group(let id): candidates = sheets.filter { $0.deletedAt == nil && $0.groupID == id }
         }
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return query.isEmpty ? candidates : candidates.filter { $0.body.localizedStandardContains(query) }
@@ -127,6 +129,7 @@ enum LibrarySelection: Hashable {
         let groupID: UUID?
         switch selection {
         case .inbox: groupID = nil
+        case .group(let id): groupID = id
         case .project(let id):
             guard let group = groups.first(where: { $0.projectID == id && !$0.isExtra && $0.parentID == nil }) else {
                 errorMessage = "This project has no manuscript group."

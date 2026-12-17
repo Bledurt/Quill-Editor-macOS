@@ -5,6 +5,33 @@ import QuillEditorCore
 @testable import QuillEditor
 
 final class LibraryStoreTests: XCTestCase {
+    @MainActor func testGroupNavigationSeparatesDraftAndResearchSheets() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.createProject(title: "Book"))
+            let project = store.selection
+            let draft = try XCTUnwrap(store.groups.first { !$0.isExtra })
+            let research = try XCTUnwrap(store.groups.first { $0.isExtra })
+            store.selectCollection(.group(draft.id))
+            XCTAssertTrue(store.newSheet())
+            let manuscript = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(manuscript, body: "Draft text")
+            store.selectCollection(.group(research.id))
+            XCTAssertEqual(store.title, "Research")
+            XCTAssertTrue(store.visibleSheets.isEmpty)
+            XCTAssertTrue(store.newSheet())
+            let notes = try XCTUnwrap(store.selectedSheet)
+            XCTAssertEqual(notes.groupID, research.id)
+            store.updateBody(notes.id, body: "Source notes")
+            store.selectCollection(project)
+            XCTAssertEqual(store.visibleSheets.map(\.id), [manuscript, notes.id])
+            store.selectCollection(.group(draft.id))
+            XCTAssertEqual(store.visibleSheets.map(\.id), [manuscript])
+            XCTAssertEqual(store.body(for: manuscript), "Draft text")
+            XCTAssertEqual(try LibraryRepository(url: url).sheets().last?.body, "Source notes")
+        }
+    }
+
     @MainActor func testSearchUsesCurrentCollectionAndKeepsTheEditorBuffer() throws {
         try withTemporaryLibrary { url in
             let store = LibraryStore(url: url)
