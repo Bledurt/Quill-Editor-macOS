@@ -1,9 +1,16 @@
 import SwiftUI
 import AppKit
 
+private enum LibraryNamePrompt: Identifiable {
+    case project, group
+    var id: Self { self }
+    var title: String { self == .project ? "New Project" : "New Group" }
+    var placeholder: String { self == .project ? "Project name" : "Group name" }
+}
+
 struct LibraryView: View {
     @ObservedObject var store: LibraryStore
-    @State private var showNewProject = false
+    @State private var namePrompt: LibraryNamePrompt?
     @State private var projectName = ""
     @FocusState private var projectNameFocused: Bool
 
@@ -89,8 +96,10 @@ struct LibraryView: View {
         .frame(minWidth: 1040, minHeight: 580)
         .navigationTitle("Library")
         .toolbar {
-            Button("New Project…", systemImage: "folder.badge.plus", action: promptForProject)
+            Button("New Project…", systemImage: "book.closed") { promptForName(.project) }
                 .disabled(store.startupError != nil)
+            Button("New Group…", systemImage: "folder.badge.plus") { promptForName(.group) }
+                .disabled(store.startupError != nil || store.selectedProjectID == nil)
             Button("New Sheet", systemImage: "square.and.pencil") { _ = store.newSheet() }
                 .disabled(store.startupError != nil)
             Button("Save Library", systemImage: "square.and.arrow.down") { _ = store.save() }
@@ -99,16 +108,17 @@ struct LibraryView: View {
                 Text(store.hasUnsavedChanges ? "Unsaved changes" : "Saved").font(.caption).foregroundStyle(.secondary)
             }
         }
-        .sheet(isPresented: $showNewProject) {
+        .sheet(item: $namePrompt) { prompt in
             VStack(alignment: .leading, spacing: 16) {
-                Text("New Project").font(.title2.bold())
-                TextField("Project name", text: $projectName).textFieldStyle(.roundedBorder).focused($projectNameFocused)
+                Text(prompt.title).font(.title2.bold())
+                TextField(prompt.placeholder, text: $projectName).textFieldStyle(.roundedBorder).focused($projectNameFocused)
                 if let error = store.errorMessage { Text(error).font(.caption).foregroundStyle(.red) }
                 HStack {
                     Spacer()
-                    Button("Cancel") { showNewProject = false }.keyboardShortcut(.cancelAction)
+                    Button("Cancel") { namePrompt = nil }.keyboardShortcut(.cancelAction)
                     Button("Create") {
-                        if store.createProject(title: projectName) { showNewProject = false }
+                        let created = prompt == .project ? store.createProject(title: projectName) : store.createGroup(title: projectName)
+                        if created { namePrompt = nil }
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(projectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -118,14 +128,14 @@ struct LibraryView: View {
             .frame(width: 360)
             .onAppear { projectNameFocused = true }
         }
-        .focusedSceneValue(\.libraryActions, LibraryActions(newProject: promptForProject, newSheet: { _ = store.newSheet() }, save: { _ = store.save() }, canCreate: store.startupError == nil, canSave: store.hasUnsavedChanges))
+        .focusedSceneValue(\.libraryActions, LibraryActions(newProject: { promptForName(.project) }, newGroup: { promptForName(.group) }, newSheet: { _ = store.newSheet() }, save: { _ = store.save() }, canCreate: store.startupError == nil, canCreateGroup: store.startupError == nil && store.selectedProjectID != nil, canSave: store.hasUnsavedChanges))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in _ = store.save() }
         .onDisappear { _ = store.save() }
     }
 
-    private func promptForProject() {
+    private func promptForName(_ prompt: LibraryNamePrompt) {
         guard store.save() else { return }
         projectName = ""
-        showNewProject = true
+        namePrompt = prompt
     }
 }

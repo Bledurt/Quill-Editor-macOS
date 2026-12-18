@@ -4,6 +4,14 @@ import XCTest
 import QuillEditorCore
 
 final class LibraryRepositoryTests: XCTestCase {
+    func testInvalidGroupsDoNotLeaveOrphanedRows() throws {
+        let repository = try LibraryRepository(url: url)
+        XCTAssertThrowsError(try repository.createGroup(projectID: UUID(), title: "Orphan"))
+        let projectID = try repository.createProject(title: "Book")
+        XCTAssertThrowsError(try repository.createGroup(projectID: projectID, title: "  \n "))
+        XCTAssertEqual(try repository.groups().map(\.title), ["Draft", "Research"])
+    }
+
     private var directory: URL!
     private var url: URL { directory.appendingPathComponent("Library.sqlite3") }
 

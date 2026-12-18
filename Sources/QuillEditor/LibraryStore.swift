@@ -64,6 +64,13 @@ enum LibrarySelection: Hashable {
     }
 
     var selectedSheet: Sheet? { sheets.first { $0.id == selectedSheetID } }
+    var selectedProjectID: UUID? {
+        switch selection {
+        case .inbox: return nil
+        case .project(let id): return id
+        case .group(let id): return groups.first { $0.id == id }?.projectID
+        }
+    }
     func body(for id: UUID) -> String { sheets.first { $0.id == id }?.body ?? "" }
 
     func selectCollection(_ selection: LibrarySelection) {
@@ -119,6 +126,20 @@ enum LibrarySelection: Hashable {
             selection = .project(id)
             search = ""
             selectedSheetID = visibleSheets.first?.id
+            errorMessage = nil
+            return true
+        } catch { errorMessage = error.localizedDescription; return false }
+    }
+
+    @discardableResult func createGroup(title: String) -> Bool {
+        guard startupError == nil, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let projectID = selectedProjectID, save(), let repository else { return false }
+        do {
+            let id = try repository.createGroup(projectID: projectID, title: title)
+            try reload()
+            selection = .group(id)
+            search = ""
+            selectedSheetID = nil
             errorMessage = nil
             return true
         } catch { errorMessage = error.localizedDescription; return false }

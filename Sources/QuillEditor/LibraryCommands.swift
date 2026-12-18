@@ -2,9 +2,11 @@ import SwiftUI
 
 struct LibraryActions {
     var newProject: () -> Void
+    var newGroup: () -> Void
     var newSheet: () -> Void
     var save: () -> Void
     var canCreate: Bool
+    var canCreateGroup: Bool
     var canSave: Bool
 }
 
@@ -32,6 +34,7 @@ struct LibraryCommands: Commands {
                     .keyboardShortcut("n", modifiers: [.command, .option]).disabled(!actions.canCreate)
                 Button("New Project…", action: actions.newProject)
                     .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!actions.canCreate)
+                Button("New Group…", action: actions.newGroup).disabled(!actions.canCreateGroup)
             }
         }
         if let actions {

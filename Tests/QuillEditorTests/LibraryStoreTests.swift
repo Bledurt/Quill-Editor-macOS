@@ -5,6 +5,24 @@ import QuillEditorCore
 @testable import QuillEditor
 
 final class LibraryStoreTests: XCTestCase {
+    @MainActor func testNewGroupsStayInTheSelectedProjectAndSurviveReopening() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertFalse(store.createGroup(title: "Orphan"))
+            XCTAssertTrue(store.createProject(title: "Book"))
+            let projectID = try XCTUnwrap(store.selectedProjectID)
+            XCTAssertTrue(store.createGroup(title: "  Chapter Two  "))
+            let group = try XCTUnwrap(store.groups.last)
+            XCTAssertEqual(group.title, "Chapter Two")
+            XCTAssertEqual(group.projectID, projectID)
+            XCTAssertEqual(store.selection, .group(group.id))
+            XCTAssertFalse(store.createGroup(title: "  \n "))
+            XCTAssertTrue(store.newSheet())
+            XCTAssertEqual(store.selectedSheet?.groupID, group.id)
+            XCTAssertEqual(LibraryStore(url: url).groups.last, group)
+        }
+    }
+
     @MainActor func testGroupNavigationSeparatesDraftAndResearchSheets() throws {
         try withTemporaryLibrary { url in
             let store = LibraryStore(url: url)

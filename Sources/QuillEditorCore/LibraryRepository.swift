@@ -79,8 +79,8 @@ public final class LibraryRepository {
         let id = UUID()
         try transaction {
             try execute("INSERT INTO projects VALUES (?, ?, ?, ?)", [id.uuidString, title, String(max(0, goal)), "purple"])
-            try insertGroup(projectID: id, title: "Draft", isExtra: false)
-            try insertGroup(projectID: id, title: "Research", isExtra: true)
+            try createGroup(projectID: id, title: "Draft")
+            try createGroup(projectID: id, title: "Research", isExtra: true)
         }
         return id
     }
@@ -105,8 +105,12 @@ public final class LibraryRepository {
         }
     }
 
-    private func insertGroup(projectID: UUID, title: String, isExtra: Bool) throws {
-        try execute("INSERT INTO groups VALUES (?, ?, NULL, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM groups))", [UUID().uuidString, projectID.uuidString, title, isExtra ? "1" : "0"])
+    @discardableResult public func createGroup(projectID: UUID, title: String, isExtra: Bool = false) throws -> UUID {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { throw LibraryError.database("Enter a group name.") }
+        let id = UUID()
+        try execute("INSERT INTO groups VALUES (?, ?, NULL, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM groups))", [id.uuidString, projectID.uuidString, title, isExtra ? "1" : "0"])
+        return id
     }
 
     private func transaction(_ work: () throws -> Void) throws {
