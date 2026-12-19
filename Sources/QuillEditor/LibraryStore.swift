@@ -168,6 +168,23 @@ enum LibrarySelection: Hashable {
         } catch { errorMessage = error.localizedDescription; return false }
     }
 
+    @discardableResult func moveSheet(_ id: UUID, to groupID: UUID?) -> Bool {
+        guard sheets.contains(where: { $0.id == id && $0.deletedAt == nil }), save(), let repository else { return false }
+        do {
+            try repository.moveSheet(id, to: groupID)
+            try reload()
+            selectFirstIfNeeded()
+            errorMessage = nil
+            return true
+        } catch { errorMessage = error.localizedDescription; return false }
+    }
+
+    private func selectFirstIfNeeded() {
+        if !visibleSheets.contains(where: { $0.id == selectedSheetID }) {
+            selectedSheetID = visibleSheets.first?.id
+        }
+    }
+
     private func reload() throws {
         guard let repository else { return }
         let projects = try repository.projects()

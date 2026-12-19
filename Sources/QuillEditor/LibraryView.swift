@@ -78,6 +78,20 @@ struct LibraryView: View {
                                     }
                                     .padding(.vertical, 8)
                                     .tag(sheet.id)
+                                    .contextMenu {
+                                        Menu("Move to") {
+                                            Button("Inbox") { _ = store.moveSheet(sheet.id, to: nil) }
+                                                .disabled(sheet.groupID == nil)
+                                            ForEach(store.projects) { project in
+                                                Menu(project.title) {
+                                                    ForEach(store.groups.filter { $0.projectID == project.id }) { group in
+                                                        Button(group.title) { _ = store.moveSheet(sheet.id, to: group.id) }
+                                                            .disabled(sheet.groupID == group.id)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

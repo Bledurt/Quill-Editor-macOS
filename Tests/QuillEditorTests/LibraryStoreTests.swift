@@ -5,6 +5,34 @@ import QuillEditorCore
 @testable import QuillEditor
 
 final class LibraryStoreTests: XCTestCase {
+    @MainActor func testMovingSheetsSavesEditsAndKeepsFailedMovesInTheSource() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.createProject(title: "Book"))
+            let draft = try XCTUnwrap(store.groups.first { !$0.isExtra })
+            let research = try XCTUnwrap(store.groups.first { $0.isExtra })
+            store.selectCollection(.group(draft.id))
+            XCTAssertTrue(store.newSheet())
+            let first = try XCTUnwrap(store.selectedSheetID)
+            XCTAssertTrue(store.newSheet())
+            let second = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(second, body: "Pending text")
+            try executeSQL("CREATE TRIGGER reject_moves BEFORE UPDATE OF group_id ON sheets BEGIN SELECT RAISE(FAIL, 'Injected move failure'); END", at: url)
+            XCTAssertFalse(store.moveSheet(second, to: research.id))
+            XCTAssertEqual(store.selectedSheetID, second)
+            XCTAssertEqual(store.selectedSheet?.groupID, draft.id)
+            XCTAssertNotNil(store.errorMessage)
+            try executeSQL("DROP TRIGGER reject_moves", at: url)
+            XCTAssertTrue(store.moveSheet(second, to: research.id))
+            XCTAssertEqual(store.visibleSheets.map(\.id), [first])
+            XCTAssertEqual(store.selectedSheetID, first)
+            store.selectCollection(.group(research.id))
+            XCTAssertEqual(store.visibleSheets.map(\.id), [second])
+            XCTAssertEqual(store.selectedSheet?.body, "Pending text")
+            XCTAssertEqual(LibraryStore(url: url).body(for: second), "Pending text")
+        }
+    }
+
     @MainActor func testNewGroupsStayInTheSelectedProjectAndSurviveReopening() throws {
         try withTemporaryLibrary { url in
             let store = LibraryStore(url: url)

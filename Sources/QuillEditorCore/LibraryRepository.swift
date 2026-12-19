@@ -91,6 +91,16 @@ public final class LibraryRepository {
         return id
     }
 
+    public func moveSheet(_ id: UUID, to groupID: UUID?) throws {
+        try transaction {
+            guard let row = try query("SELECT group_id FROM sheets WHERE id = ? AND deleted_at IS NULL", [id.uuidString]).first else {
+                throw LibraryError.database("The sheet could not be moved because it is unavailable.")
+            }
+            guard row[0] != groupID?.uuidString else { return }
+            try execute("UPDATE sheets SET group_id = ?, position = (SELECT COALESCE(MAX(position), -1) + 1 FROM sheets) WHERE id = ?", [groupID?.uuidString, id.uuidString])
+        }
+    }
+
     /// Commit the complete batch together, or preserve every previously saved body.
     public func saveBodies(_ bodies: [UUID: String], now: Date = Date()) throws {
         try transaction {

@@ -42,6 +42,8 @@ Choose Draft or Research beneath a project to browse and create sheets in that
 group. Selecting the project shows its groups together.
 Use **New Group** in the toolbar or File menu to add a writing group to the
 selected project.
+Right-click a sheet and choose **Move to** to file it in Inbox or any project
+group. Pending edits are saved before a move, and the text stays intact.
 Search the current collection by title or body with the search field above the
 sheet list. Filtering keeps the current sheet open until you select a result.
 

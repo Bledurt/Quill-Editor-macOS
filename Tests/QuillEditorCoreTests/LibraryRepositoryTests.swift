@@ -4,6 +4,29 @@ import XCTest
 import QuillEditorCore
 
 final class LibraryRepositoryTests: XCTestCase {
+    func testMovingSheetsPreservesTextAndRejectsInvalidDestinations() throws {
+        let repository = try LibraryRepository(url: url)
+        _ = try repository.createProject(title: "Book")
+        let group = try XCTUnwrap(repository.groups().first)
+        let body = "# Żółć\n\ncafe\u{301}\0👩🏽‍💻"
+        let id = try repository.createSheet(groupID: nil, body: body)
+        _ = try repository.createSheet(groupID: group.id, body: "First in group")
+        let original = try XCTUnwrap(repository.sheets().first { $0.id == id })
+        try repository.moveSheet(id, to: group.id)
+        let moved = try XCTUnwrap(LibraryRepository(url: url).sheets().last)
+        XCTAssertEqual(moved.id, id)
+        XCTAssertEqual(moved.groupID, group.id)
+        XCTAssertEqual(Array(moved.body.utf8), Array(body.utf8))
+        XCTAssertEqual(moved.updatedAt, original.updatedAt)
+        try repository.moveSheet(id, to: group.id)
+        XCTAssertEqual(try repository.sheets().last, moved)
+        XCTAssertThrowsError(try repository.moveSheet(id, to: UUID()))
+        XCTAssertThrowsError(try repository.moveSheet(UUID(), to: group.id))
+        XCTAssertEqual(try repository.sheets().last, moved)
+        try repository.moveSheet(id, to: nil)
+        XCTAssertNil(try repository.sheets().last?.groupID)
+    }
+
     func testInvalidGroupsDoNotLeaveOrphanedRows() throws {
         let repository = try LibraryRepository(url: url)
         XCTAssertThrowsError(try repository.createGroup(projectID: UUID(), title: "Orphan"))
