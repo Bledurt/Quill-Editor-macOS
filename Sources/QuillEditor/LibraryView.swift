@@ -37,6 +37,7 @@ struct LibraryView: View {
                     List(selection: Binding(get: { Optional(store.selection) }, set: { if let value = $0 { store.selectCollection(value) } })) {
                         Section("Library") {
                             Label("Inbox", systemImage: "tray").tag(LibrarySelection.inbox)
+                            Label("Trash", systemImage: "trash").tag(LibrarySelection.trash)
                         }
                         Section("Projects") {
                             ForEach(store.projects) { project in
@@ -62,7 +63,9 @@ struct LibraryView: View {
                         }.padding(.horizontal).padding(.bottom, 8)
                         if store.visibleSheets.isEmpty {
                             Spacer()
-                            if store.search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            if store.selection == .trash && store.search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text("Trash is Empty").foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                            } else if store.search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                 Button("Create a Sheet") { _ = store.newSheet() }
                                     .frame(maxWidth: .infinity)
                             } else {
@@ -79,17 +82,23 @@ struct LibraryView: View {
                                     .padding(.vertical, 8)
                                     .tag(sheet.id)
                                     .contextMenu {
-                                        Menu("Move to") {
-                                            Button("Inbox") { _ = store.moveSheet(sheet.id, to: nil) }
-                                                .disabled(sheet.groupID == nil)
-                                            ForEach(store.projects) { project in
-                                                Menu(project.title) {
-                                                    ForEach(store.groups.filter { $0.projectID == project.id }) { group in
-                                                        Button(group.title) { _ = store.moveSheet(sheet.id, to: group.id) }
-                                                            .disabled(sheet.groupID == group.id)
+                                        if sheet.deletedAt == nil {
+                                            Menu("Move to") {
+                                                Button("Inbox") { _ = store.moveSheet(sheet.id, to: nil) }
+                                                    .disabled(sheet.groupID == nil)
+                                                ForEach(store.projects) { project in
+                                                    Menu(project.title) {
+                                                        ForEach(store.groups.filter { $0.projectID == project.id }) { group in
+                                                            Button(group.title) { _ = store.moveSheet(sheet.id, to: group.id) }
+                                                                .disabled(sheet.groupID == group.id)
+                                                        }
                                                     }
                                                 }
                                             }
+                                            Divider()
+                                            Button("Move to Trash", role: .destructive) { _ = store.setTrashed(sheet.id, trashed: true) }
+                                        } else {
+                                            Button("Restore Sheet") { _ = store.setTrashed(sheet.id, trashed: false) }
                                         }
                                     }
                                 }
@@ -99,9 +108,19 @@ struct LibraryView: View {
                     .navigationSplitViewColumnWidth(min: 220, ideal: 280, max: 380)
                 } detail: {
                     if let sheet = store.selectedSheet {
-                        EditorView(text: Binding(get: { store.body(for: sheet.id) }, set: { store.updateBody(sheet.id, body: $0) }), contentID: sheet.id)
+                        VStack(spacing: 0) {
+                            if sheet.deletedAt != nil {
+                                HStack {
+                                    Label("In Trash · Read Only", systemImage: "trash")
+                                    Spacer()
+                                    Button("Restore Sheet") { _ = store.setTrashed(sheet.id, trashed: false) }
+                                }.padding()
+                                Divider()
+                            }
+                            EditorView(text: Binding(get: { store.body(for: sheet.id) }, set: { store.updateBody(sheet.id, body: $0) }), contentID: sheet.id, isEditable: sheet.deletedAt == nil)
+                        }
                     } else {
-                        ContentUnavailableView("Select a Sheet", systemImage: "doc.text", description: Text("Create a sheet to start writing."))
+                        ContentUnavailableView("Select a Sheet", systemImage: "doc.text", description: Text(store.selection == .trash ? "Sheets in Trash can be restored." : "Create a sheet to start writing."))
                     }
                 }
                 .navigationSplitViewStyle(.balanced)
@@ -115,7 +134,7 @@ struct LibraryView: View {
             Button("New Group…", systemImage: "folder.badge.plus") { promptForName(.group) }
                 .disabled(store.startupError != nil || store.selectedProjectID == nil)
             Button("New Sheet", systemImage: "square.and.pencil") { _ = store.newSheet() }
-                .disabled(store.startupError != nil)
+                .disabled(!store.canCreateSheet)
             Button("Save Library", systemImage: "square.and.arrow.down") { _ = store.save() }
                 .disabled(!store.hasUnsavedChanges)
             if store.startupError == nil {
@@ -142,7 +161,7 @@ struct LibraryView: View {
             .frame(width: 360)
             .onAppear { projectNameFocused = true }
         }
-        .focusedSceneValue(\.libraryActions, LibraryActions(newProject: { promptForName(.project) }, newGroup: { promptForName(.group) }, newSheet: { _ = store.newSheet() }, save: { _ = store.save() }, canCreate: store.startupError == nil, canCreateGroup: store.startupError == nil && store.selectedProjectID != nil, canSave: store.hasUnsavedChanges))
+        .focusedSceneValue(\.libraryActions, LibraryActions(newProject: { promptForName(.project) }, newGroup: { promptForName(.group) }, newSheet: { _ = store.newSheet() }, save: { _ = store.save() }, canCreate: store.startupError == nil, canCreateSheet: store.canCreateSheet, canCreateGroup: store.startupError == nil && store.selectedProjectID != nil, canSave: store.hasUnsavedChanges))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in _ = store.save() }
         .onDisappear { _ = store.save() }
     }

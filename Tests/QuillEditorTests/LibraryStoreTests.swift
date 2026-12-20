@@ -5,6 +5,48 @@ import QuillEditorCore
 @testable import QuillEditor
 
 final class LibraryStoreTests: XCTestCase {
+    @MainActor func testTrashIsReadOnlyAndRestoresToTheOriginalGroup() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.createProject(title: "Book"))
+            let project = store.selection
+            XCTAssertTrue(store.newSheet())
+            let id = try XCTUnwrap(store.selectedSheetID)
+            let groupID = store.selectedSheet?.groupID
+            store.updateBody(id, body: "Pending text to keep")
+            XCTAssertTrue(store.setTrashed(id, trashed: true))
+            XCTAssertTrue(store.visibleSheets.isEmpty)
+            store.selectCollection(.trash)
+            XCTAssertEqual(store.visibleSheets.map(\.id), [id])
+            XCTAssertFalse(store.canCreateSheet)
+            XCTAssertFalse(store.newSheet())
+            XCTAssertFalse(store.moveSheet(id, to: nil))
+            store.updateBody(id, body: "Must not replace Trash")
+            XCTAssertEqual(store.body(for: id), "Pending text to keep")
+            XCTAssertEqual(LibraryStore(url: url).sheets.first?.deletedAt, store.selectedSheet?.deletedAt)
+            XCTAssertTrue(store.setTrashed(id, trashed: false))
+            XCTAssertTrue(store.visibleSheets.isEmpty)
+            store.selectCollection(project)
+            XCTAssertEqual(store.selectedSheet?.groupID, groupID)
+            XCTAssertEqual(store.selectedSheet?.body, "Pending text to keep")
+        }
+    }
+
+    @MainActor func testFailedTrashOperationKeepsTheSheetVisible() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.newSheet())
+            let id = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(id, body: "Keep me")
+            try executeSQL("CREATE TRIGGER reject_trash BEFORE UPDATE OF deleted_at ON sheets BEGIN SELECT RAISE(FAIL, 'Injected trash failure'); END", at: url)
+            XCTAssertFalse(store.setTrashed(id, trashed: true))
+            XCTAssertEqual(store.visibleSheets.map(\.id), [id])
+            XCTAssertNil(store.selectedSheet?.deletedAt)
+            XCTAssertEqual(store.body(for: id), "Keep me")
+            XCTAssertNotNil(store.errorMessage)
+        }
+    }
+
     @MainActor func testMovingSheetsSavesEditsAndKeepsFailedMovesInTheSource() throws {
         try withTemporaryLibrary { url in
             let store = LibraryStore(url: url)

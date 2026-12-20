@@ -3,6 +3,7 @@ import SwiftUI
 struct EditorActions {
     var find: () -> Void
     var format: (MarkdownFormat) -> Void
+    var canFormat = true
 }
 
 private struct EditorActionsKey: FocusedValueKey {
@@ -28,13 +29,13 @@ struct EditorCommands: Commands {
         CommandMenu("Format") {
             Button("Bold") { actions?.format(.bold) }
                 .keyboardShortcut("b")
-                .disabled(actions == nil)
+                .disabled(actions?.canFormat != true)
             Button("Italic") { actions?.format(.italic) }
                 .keyboardShortcut("i")
-                .disabled(actions == nil)
+                .disabled(actions?.canFormat != true)
             Button("Link") { actions?.format(.link) }
                 .keyboardShortcut("k")
-                .disabled(actions == nil)
+                .disabled(actions?.canFormat != true)
         }
     }
 }

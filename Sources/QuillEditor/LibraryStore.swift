@@ -3,7 +3,7 @@ import Combine
 import QuillEditorCore
 
 enum LibrarySelection: Hashable {
-    case inbox, project(UUID), group(UUID)
+    case inbox, trash, project(UUID), group(UUID)
 }
 
 @MainActor final class LibraryStore: ObservableObject {
@@ -45,6 +45,7 @@ enum LibrarySelection: Hashable {
     var title: String {
         switch selection {
         case .inbox: return "Inbox"
+        case .trash: return "Trash"
         case .project(let id): return projects.first { $0.id == id }?.title ?? "Project"
         case .group(let id): return groups.first { $0.id == id }?.title ?? "Group"
         }
@@ -53,6 +54,7 @@ enum LibrarySelection: Hashable {
     var visibleSheets: [Sheet] {
         let candidates: [Sheet]
         switch selection {
+        case .trash: candidates = sheets.filter { $0.deletedAt != nil }
         case .inbox: candidates = sheets.filter { $0.groupID == nil && $0.deletedAt == nil }
         case .project(let id):
             let ids = Set(groups.filter { $0.projectID == id }.map(\.id))
@@ -66,12 +68,13 @@ enum LibrarySelection: Hashable {
     var selectedSheet: Sheet? { sheets.first { $0.id == selectedSheetID } }
     var selectedProjectID: UUID? {
         switch selection {
-        case .inbox: return nil
+        case .inbox, .trash: return nil
         case .project(let id): return id
         case .group(let id): return groups.first { $0.id == id }?.projectID
         }
     }
     func body(for id: UUID) -> String { sheets.first { $0.id == id }?.body ?? "" }
+    var canCreateSheet: Bool { startupError == nil && selection != .trash }
 
     func selectCollection(_ selection: LibrarySelection) {
         guard selection != self.selection, save() else { return }
@@ -146,9 +149,10 @@ enum LibrarySelection: Hashable {
     }
 
     @discardableResult func newSheet() -> Bool {
-        guard startupError == nil, save(), let repository else { return false }
+        guard canCreateSheet, save(), let repository else { return false }
         let groupID: UUID?
         switch selection {
+        case .trash: return false
         case .inbox: groupID = nil
         case .group(let id): groupID = id
         case .project(let id):
@@ -172,6 +176,17 @@ enum LibrarySelection: Hashable {
         guard sheets.contains(where: { $0.id == id && $0.deletedAt == nil }), save(), let repository else { return false }
         do {
             try repository.moveSheet(id, to: groupID)
+            try reload()
+            selectFirstIfNeeded()
+            errorMessage = nil
+            return true
+        } catch { errorMessage = error.localizedDescription; return false }
+    }
+
+    @discardableResult func setTrashed(_ id: UUID, trashed: Bool) -> Bool {
+        guard sheets.contains(where: { $0.id == id }), save(), let repository else { return false }
+        do {
+            try repository.setTrashed(id, trashed: trashed)
             try reload()
             selectFirstIfNeeded()
             errorMessage = nil

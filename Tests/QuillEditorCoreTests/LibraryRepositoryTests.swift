@@ -4,6 +4,26 @@ import XCTest
 import QuillEditorCore
 
 final class LibraryRepositoryTests: XCTestCase {
+    func testTrashAndRestoreKeepTheBodyGroupAndOrder() throws {
+        let repository = try LibraryRepository(url: url)
+        _ = try repository.createProject(title: "Book")
+        let group = try XCTUnwrap(repository.groups().first)
+        let id = try repository.createSheet(groupID: group.id, body: "# Żółć\0cafe\u{301}")
+        let original = try XCTUnwrap(repository.sheets().first)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        try repository.setTrashed(id, trashed: true, now: now)
+        XCTAssertEqual(try LibraryRepository(url: url).sheets().first?.deletedAt, now)
+        XCTAssertThrowsError(try repository.saveBodies([id: "Overwrite Trash"]))
+        XCTAssertThrowsError(try repository.moveSheet(id, to: nil))
+        try repository.setTrashed(id, trashed: true, now: now.addingTimeInterval(60))
+        XCTAssertEqual(try repository.sheets().first?.deletedAt, now)
+        try repository.setTrashed(id, trashed: false)
+        let restored = try XCTUnwrap(repository.sheets().first)
+        XCTAssertEqual(restored, original)
+        XCTAssertEqual(Array(restored.body.utf8), Array(original.body.utf8))
+        XCTAssertThrowsError(try repository.setTrashed(UUID(), trashed: true))
+    }
+
     func testMovingSheetsPreservesTextAndRejectsInvalidDestinations() throws {
         let repository = try LibraryRepository(url: url)
         _ = try repository.createProject(title: "Book")

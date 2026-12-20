@@ -105,13 +105,23 @@ public final class LibraryRepository {
     public func saveBodies(_ bodies: [UUID: String], now: Date = Date()) throws {
         try transaction {
             for (id, body) in bodies.sorted(by: { $0.key.uuidString < $1.key.uuidString }) {
-                guard let row = try query("SELECT body FROM sheets WHERE id = ?", [id.uuidString]).first else {
+                guard let row = try query("SELECT body FROM sheets WHERE id = ? AND deleted_at IS NULL", [id.uuidString]).first else {
                     throw LibraryError.database("A sheet in this save could not be found. No changes were saved.")
                 }
                 // Canonically equivalent strings can still contain different source bytes.
                 if let current = row[0], current.utf8.elementsEqual(body.utf8) { continue }
                 try execute("UPDATE sheets SET body = ?, updated_at = ? WHERE id = ?", [body, String(now.timeIntervalSince1970), id.uuidString])
             }
+        }
+    }
+
+    public func setTrashed(_ id: UUID, trashed: Bool, now: Date = Date()) throws {
+        try transaction {
+            guard let row = try query("SELECT deleted_at FROM sheets WHERE id = ?", [id.uuidString]).first else {
+                throw LibraryError.database("The sheet could not be found.")
+            }
+            guard (row[0] != nil) != trashed else { return }
+            try execute("UPDATE sheets SET deleted_at = ? WHERE id = ?", [trashed ? String(now.timeIntervalSince1970) : nil, id.uuidString])
         }
     }
 

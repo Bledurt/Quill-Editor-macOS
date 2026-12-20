@@ -12,6 +12,7 @@ struct EditorCommand {
     var fontName: String
     var fontSize: Double
     var contentID: UUID? = nil
+    var isEditable = true
     @Binding var command: EditorCommand?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -48,6 +49,7 @@ struct EditorCommand {
         let coordinator = context.coordinator
         coordinator.parent = self
         guard let view = coordinator.textView else { return }
+        view.isEditable = isEditable
         let switched = coordinator.contentID != contentID
         coordinator.contentID = contentID
         let textChanged = !view.string.utf8.elementsEqual(text.utf8)

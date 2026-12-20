@@ -44,6 +44,9 @@ Use **New Group** in the toolbar or File menu to add a writing group to the
 selected project.
 Right-click a sheet and choose **Move to** to file it in Inbox or any project
 group. Pending edits are saved before a move, and the text stays intact.
+Choose **Move to Trash** from a sheet's context menu to set it aside. Trash
+keeps the original group, position, and text. Open Trash to preview a sheet
+without editing it, then choose **Restore Sheet** to return it to its group.
 Search the current collection by title or body with the search field above the
 sheet list. Filtering keeps the current sheet open until you select a result.
 

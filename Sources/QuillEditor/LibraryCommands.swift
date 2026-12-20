@@ -6,6 +6,7 @@ struct LibraryActions {
     var newSheet: () -> Void
     var save: () -> Void
     var canCreate: Bool
+    var canCreateSheet: Bool
     var canCreateGroup: Bool
     var canSave: Bool
 }
@@ -31,7 +32,7 @@ struct LibraryCommands: Commands {
                 .keyboardShortcut("l", modifiers: [.command, .shift])
             if let actions {
                 Button("New Library Sheet", action: actions.newSheet)
-                    .keyboardShortcut("n", modifiers: [.command, .option]).disabled(!actions.canCreate)
+                    .keyboardShortcut("n", modifiers: [.command, .option]).disabled(!actions.canCreateSheet)
                 Button("New Project…", action: actions.newProject)
                     .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!actions.canCreate)
                 Button("New Group…", action: actions.newGroup).disabled(!actions.canCreateGroup)
