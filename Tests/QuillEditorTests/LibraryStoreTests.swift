@@ -5,6 +5,27 @@ import QuillEditorCore
 @testable import QuillEditor
 
 final class LibraryStoreTests: XCTestCase {
+    @MainActor func testExportUsesTheLatestBufferWithoutClearingSaveFailures() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            let output = url.deletingLastPathComponent().appendingPathComponent("Export.md")
+            XCTAssertThrowsError(try store.exportSelectedSheet(to: output))
+            XCTAssertTrue(store.newSheet())
+            let id = try XCTUnwrap(store.selectedSheetID)
+            let body = "# Export\n\ncafe\u{301}\0Żółć 👩🏽‍💻"
+            store.updateBody(id, body: body)
+            try executeSQL("CREATE TRIGGER reject_updates BEFORE UPDATE ON sheets BEGIN SELECT RAISE(FAIL, 'Injected write failure'); END", at: url)
+            XCTAssertFalse(store.save())
+            let saveError = store.errorMessage
+            try store.exportSelectedSheet(to: output)
+            XCTAssertEqual(try Data(contentsOf: output), Data(body.utf8))
+            XCTAssertTrue(store.hasUnsavedChanges)
+            XCTAssertEqual(store.errorMessage, saveError)
+            XCTAssertThrowsError(try store.exportSelectedSheet(to: output.appendingPathComponent("Invalid.md")))
+            XCTAssertEqual(try Data(contentsOf: output), Data(body.utf8))
+        }
+    }
+
     @MainActor func testTrashIsReadOnlyAndRestoresToTheOriginalGroup() throws {
         try withTemporaryLibrary { url in
             let store = LibraryStore(url: url)

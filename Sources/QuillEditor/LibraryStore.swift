@@ -194,6 +194,11 @@ enum LibrarySelection: Hashable {
         } catch { errorMessage = error.localizedDescription; return false }
     }
 
+    func exportSelectedSheet(to url: URL) throws {
+        guard let sheet = selectedSheet else { throw LibraryError.database("Select a sheet to export.") }
+        try Data(sheet.body.utf8).write(to: url, options: .atomic)
+    }
+
     private func selectFirstIfNeeded() {
         if !visibleSheets.contains(where: { $0.id == selectedSheetID }) {
             selectedSheetID = visibleSheets.first?.id

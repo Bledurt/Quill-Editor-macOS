@@ -47,6 +47,9 @@ group. Pending edits are saved before a move, and the text stays intact.
 Choose **Move to Trash** from a sheet's context menu to set it aside. Trash
 keeps the original group, position, and text. Open Trash to preview a sheet
 without editing it, then choose **Restore Sheet** to return it to its group.
+Choose **Export Sheet as Markdown** (⇧⌘E) from the File menu or toolbar to save
+the selected sheet as a UTF-8 `.md` file. Export includes the latest editor text,
+including unsaved edits, and also works for sheets in Trash.
 Search the current collection by title or body with the search field above the
 sheet list. Filtering keeps the current sheet open until you select a result.
 

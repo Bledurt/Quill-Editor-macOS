@@ -12,6 +12,7 @@ struct LibraryView: View {
     @ObservedObject var store: LibraryStore
     @State private var namePrompt: LibraryNamePrompt?
     @State private var projectName = ""
+    @State private var exportError: String?
     @FocusState private var projectNameFocused: Bool
 
     var body: some View {
@@ -137,6 +138,8 @@ struct LibraryView: View {
                 .disabled(!store.canCreateSheet)
             Button("Save Library", systemImage: "square.and.arrow.down") { _ = store.save() }
                 .disabled(!store.hasUnsavedChanges)
+            Button("Export Sheet as Markdown…", systemImage: "square.and.arrow.up", action: exportSheet)
+                .disabled(store.selectedSheet == nil)
             if store.startupError == nil {
                 Text(store.hasUnsavedChanges ? "Unsaved changes" : "Saved").font(.caption).foregroundStyle(.secondary)
             }
@@ -161,7 +164,10 @@ struct LibraryView: View {
             .frame(width: 360)
             .onAppear { projectNameFocused = true }
         }
-        .focusedSceneValue(\.libraryActions, LibraryActions(newProject: { promptForName(.project) }, newGroup: { promptForName(.group) }, newSheet: { _ = store.newSheet() }, save: { _ = store.save() }, canCreate: store.startupError == nil, canCreateSheet: store.canCreateSheet, canCreateGroup: store.startupError == nil && store.selectedProjectID != nil, canSave: store.hasUnsavedChanges))
+        .alert("Couldn't Export Sheet", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
+            Button("OK") { exportError = nil }
+        } message: { Text(exportError ?? "") }
+        .focusedSceneValue(\.libraryActions, LibraryActions(newProject: { promptForName(.project) }, newGroup: { promptForName(.group) }, newSheet: { _ = store.newSheet() }, save: { _ = store.save() }, exportSheet: exportSheet, canCreate: store.startupError == nil, canCreateSheet: store.canCreateSheet, canCreateGroup: store.startupError == nil && store.selectedProjectID != nil, canSave: store.hasUnsavedChanges, canExport: store.selectedSheet != nil))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in _ = store.save() }
         .onDisappear { _ = store.save() }
     }
@@ -170,5 +176,18 @@ struct LibraryView: View {
         guard store.save() else { return }
         projectName = ""
         namePrompt = prompt
+    }
+
+    private func exportSheet() {
+        guard let sheet = store.selectedSheet else { return }
+        let panel = NSSavePanel()
+        panel.title = "Export Sheet as Markdown"
+        panel.allowedContentTypes = [.quillMarkdown]
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = String(sheet.title.prefix(60))
+            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-") + ".md"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try store.exportSelectedSheet(to: url) }
+        catch { exportError = error.localizedDescription }
     }
 }

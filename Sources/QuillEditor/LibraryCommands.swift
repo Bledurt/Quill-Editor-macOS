@@ -5,10 +5,12 @@ struct LibraryActions {
     var newGroup: () -> Void
     var newSheet: () -> Void
     var save: () -> Void
+    var exportSheet: () -> Void
     var canCreate: Bool
     var canCreateSheet: Bool
     var canCreateGroup: Bool
     var canSave: Bool
+    var canExport: Bool
 }
 
 private struct LibraryActionsKey: FocusedValueKey {
@@ -36,6 +38,9 @@ struct LibraryCommands: Commands {
                 Button("New Project…", action: actions.newProject)
                     .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!actions.canCreate)
                 Button("New Group…", action: actions.newGroup).disabled(!actions.canCreateGroup)
+                Divider()
+                Button("Export Sheet as Markdown…", action: actions.exportSheet)
+                    .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(!actions.canExport)
             }
         }
         if let actions {
