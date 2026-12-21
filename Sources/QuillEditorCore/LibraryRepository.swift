@@ -133,6 +133,13 @@ public final class LibraryRepository {
         return id
     }
 
+    public func renameGroup(_ id: UUID, title: String) throws {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { throw LibraryError.database("Enter a group name.") }
+        try execute("UPDATE groups SET title = ? WHERE id = ?", [title, id.uuidString])
+        guard sqlite3_changes(db) == 1 else { throw LibraryError.database("The group could not be found.") }
+    }
+
     private func transaction(_ work: () throws -> Void) throws {
         try execute("BEGIN IMMEDIATE")
         do { try work(); try execute("COMMIT") }

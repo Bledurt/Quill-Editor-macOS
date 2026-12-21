@@ -1,19 +1,27 @@
 import SwiftUI
 import AppKit
 
-private enum LibraryNamePrompt: Identifiable {
+private enum LibraryNamePrompt: Hashable, Identifiable {
     case project, group
+    case renameGroup(UUID)
     var id: Self { self }
-    var title: String { self == .project ? "New Project" : "New Group" }
+    var title: String {
+        switch self {
+        case .project: return "New Project"
+        case .group: return "New Group"
+        case .renameGroup: return "Rename Group"
+        }
+    }
+    var buttonTitle: String { if case .renameGroup = self { "Save" } else { "Create" } }
     var placeholder: String { self == .project ? "Project name" : "Group name" }
 }
 
 struct LibraryView: View {
     @ObservedObject var store: LibraryStore
     @State private var namePrompt: LibraryNamePrompt?
-    @State private var projectName = ""
+    @State private var enteredName = ""
     @State private var exportError: String?
-    @FocusState private var projectNameFocused: Bool
+    @FocusState private var nameFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -46,6 +54,9 @@ struct LibraryView: View {
                                 ForEach(store.groups.filter { $0.projectID == project.id }) { group in
                                     Label(group.title, systemImage: group.isExtra ? "doc.text.magnifyingglass" : "folder")
                                         .padding(.leading, 16).tag(LibrarySelection.group(group.id))
+                                        .contextMenu {
+                                            Button("Rename Group…") { promptForName(.renameGroup(group.id)) }
+                                        }
                                 }
                             }
                         }
@@ -147,22 +158,27 @@ struct LibraryView: View {
         .sheet(item: $namePrompt) { prompt in
             VStack(alignment: .leading, spacing: 16) {
                 Text(prompt.title).font(.title2.bold())
-                TextField(prompt.placeholder, text: $projectName).textFieldStyle(.roundedBorder).focused($projectNameFocused)
+                TextField(prompt.placeholder, text: $enteredName).textFieldStyle(.roundedBorder).focused($nameFocused)
                 if let error = store.errorMessage { Text(error).font(.caption).foregroundStyle(.red) }
                 HStack {
                     Spacer()
                     Button("Cancel") { namePrompt = nil }.keyboardShortcut(.cancelAction)
-                    Button("Create") {
-                        let created = prompt == .project ? store.createProject(title: projectName) : store.createGroup(title: projectName)
-                        if created { namePrompt = nil }
+                    Button(prompt.buttonTitle) {
+                        let saved: Bool
+                        switch prompt {
+                        case .project: saved = store.createProject(title: enteredName)
+                        case .group: saved = store.createGroup(title: enteredName)
+                        case .renameGroup(let id): saved = store.renameGroup(id, title: enteredName)
+                        }
+                        if saved { namePrompt = nil }
                     }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(projectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(enteredName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .padding(24)
             .frame(width: 360)
-            .onAppear { projectNameFocused = true }
+            .onAppear { nameFocused = true }
         }
         .alert("Couldn't Export Sheet", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("OK") { exportError = nil }
@@ -174,7 +190,12 @@ struct LibraryView: View {
 
     private func promptForName(_ prompt: LibraryNamePrompt) {
         guard store.save() else { return }
-        projectName = ""
+        if case .renameGroup(let id) = prompt {
+            guard let group = store.groups.first(where: { $0.id == id }) else { return }
+            enteredName = group.title
+        } else {
+            enteredName = ""
+        }
         namePrompt = prompt
     }
 

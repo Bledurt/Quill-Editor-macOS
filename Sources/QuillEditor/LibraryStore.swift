@@ -148,6 +148,17 @@ enum LibrarySelection: Hashable {
         } catch { errorMessage = error.localizedDescription; return false }
     }
 
+    @discardableResult func renameGroup(_ id: UUID, title: String) -> Bool {
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              groups.contains(where: { $0.id == id }), save(), let repository else { return false }
+        do {
+            try repository.renameGroup(id, title: title)
+            try reload()
+            errorMessage = nil
+            return true
+        } catch { errorMessage = error.localizedDescription; return false }
+    }
+
     @discardableResult func newSheet() -> Bool {
         guard canCreateSheet, save(), let repository else { return false }
         let groupID: UUID?

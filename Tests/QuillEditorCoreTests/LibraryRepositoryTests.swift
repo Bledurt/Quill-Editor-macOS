@@ -4,6 +4,23 @@ import XCTest
 import QuillEditorCore
 
 final class LibraryRepositoryTests: XCTestCase {
+    func testRenamingAGroupPreservesItsIdentityAndSheets() throws {
+        let repository = try LibraryRepository(url: url)
+        _ = try repository.createProject(title: "Book")
+        let group = try XCTUnwrap(repository.groups().last)
+        _ = try repository.createSheet(groupID: group.id, body: "# Żółć\0cafe\u{301}")
+        let sheets = try repository.sheets()
+        let title = "Notes'; DROP TABLE sheets; --"
+        try repository.renameGroup(group.id, title: "  \(title)  ")
+        var expected = group
+        expected.title = title
+        XCTAssertEqual(try LibraryRepository(url: url).groups().last, expected)
+        XCTAssertEqual(try repository.sheets(), sheets)
+        XCTAssertThrowsError(try repository.renameGroup(group.id, title: "  \n "))
+        XCTAssertThrowsError(try repository.renameGroup(UUID(), title: "Missing"))
+        XCTAssertEqual(try repository.groups().last, expected)
+    }
+
     func testTrashAndRestoreKeepTheBodyGroupAndOrder() throws {
         let repository = try LibraryRepository(url: url)
         _ = try repository.createProject(title: "Book")

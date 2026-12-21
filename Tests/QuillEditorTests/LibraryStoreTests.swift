@@ -5,6 +5,54 @@ import QuillEditorCore
 @testable import QuillEditor
 
 final class LibraryStoreTests: XCTestCase {
+    @MainActor func testRenamingAGroupKeepsTheCurrentSheetAndSearch() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.createProject(title: "Book"))
+            let group = try XCTUnwrap(store.groups.first)
+            store.selectCollection(.group(group.id))
+            XCTAssertTrue(store.newSheet())
+            let id = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(id, body: "Pending text")
+            store.search = "pending"
+            XCTAssertTrue(store.renameGroup(group.id, title: "  Chapter One  "))
+            XCTAssertEqual(store.title, "Chapter One")
+            XCTAssertEqual(store.selection, .group(group.id))
+            XCTAssertEqual(store.selectedSheetID, id)
+            XCTAssertEqual(store.search, "pending")
+            XCTAssertFalse(store.hasUnsavedChanges)
+            XCTAssertEqual(LibraryStore(url: url).body(for: id), "Pending text")
+            XCTAssertFalse(store.renameGroup(group.id, title: "  \n "))
+            XCTAssertEqual(store.title, "Chapter One")
+        }
+    }
+
+    @MainActor func testFailedGroupRenamesPreserveNamesAndPendingEdits() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.createProject(title: "Book"))
+            let group = try XCTUnwrap(store.groups.first)
+            store.selectCollection(.group(group.id))
+            XCTAssertTrue(store.newSheet())
+            let id = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(id, body: "Keep these edits")
+            try executeSQL("CREATE TRIGGER reject_saves BEFORE UPDATE ON sheets BEGIN SELECT RAISE(FAIL, 'Injected save failure'); END", at: url)
+            XCTAssertFalse(store.renameGroup(group.id, title: "New name"))
+            XCTAssertEqual(store.title, group.title)
+            XCTAssertTrue(store.hasUnsavedChanges)
+            XCTAssertEqual(store.body(for: id), "Keep these edits")
+            try executeSQL("DROP TRIGGER reject_saves; CREATE TRIGGER reject_renames BEFORE UPDATE OF title ON groups BEGIN SELECT RAISE(FAIL, 'Injected rename failure'); END", at: url)
+            XCTAssertFalse(store.renameGroup(group.id, title: "New name"))
+            XCTAssertEqual(store.title, group.title)
+            XCTAssertEqual(store.selectedSheetID, id)
+            XCTAssertNotNil(store.errorMessage)
+            try executeSQL("DROP TRIGGER reject_renames", at: url)
+            XCTAssertTrue(store.renameGroup(group.id, title: "New name"))
+            XCTAssertEqual(store.title, "New name")
+            XCTAssertEqual(LibraryStore(url: url).body(for: id), "Keep these edits")
+        }
+    }
+
     @MainActor func testExportUsesTheLatestBufferWithoutClearingSaveFailures() throws {
         try withTemporaryLibrary { url in
             let store = LibraryStore(url: url)
