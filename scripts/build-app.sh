@@ -26,7 +26,8 @@ if "$universal"; then build_options+=(--arch arm64 --arch x86_64); fi
 swift build "${build_options[@]}"
 bin_path="$(swift build "${build_options[@]}" --show-bin-path)"
 app="$PWD/dist/Quill Editor.app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp LICENSE "$app/Contents/Resources/LICENSE"
 cp "$bin_path/Quill-Editor" "$app/Contents/MacOS/.Quill-Editor.new"
 mv -f "$app/Contents/MacOS/.Quill-Editor.new" "$app/Contents/MacOS/Quill-Editor"
 
