@@ -52,6 +52,10 @@ without editing it, then choose **Restore Sheet** to return it to its group.
 Choose **Export Sheet as Markdown** (⇧⌘E) from the File menu or toolbar to save
 the selected sheet as a UTF-8 `.md` file. Export includes the latest editor text,
 including unsaved edits, and also works for sheets in Trash.
+Choose **Back Up Library** from the File menu or toolbar to save a complete
+SQLite snapshot, including projects, groups, and Trash. Pending edits must save
+successfully first. Each backup uses a new file name and is a standalone file
+that can be copied to another drive without its SQLite sidecars.
 Search the current collection by title or body with the search field above the
 sheet list. Filtering keeps the current sheet open until you select a result.
 

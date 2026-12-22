@@ -5,6 +5,36 @@ import QuillEditorCore
 @testable import QuillEditor
 
 final class LibraryStoreTests: XCTestCase {
+    @MainActor func testBackupFlushesPendingEditsAndKeepsSelection() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.newSheet())
+            let id = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(id, body: "Latest unsaved text")
+            let backup = url.deletingLastPathComponent().appendingPathComponent("Backup.sqlite3")
+            XCTAssertTrue(store.backupLibrary(to: backup))
+            XCTAssertFalse(store.hasUnsavedChanges)
+            XCTAssertEqual(store.selectedSheetID, id)
+            XCTAssertEqual(try LibraryRepository(url: backup).sheets().first?.body, "Latest unsaved text")
+        }
+    }
+
+    @MainActor func testFailedSavePreventsCreatingAStaleBackup() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.newSheet())
+            let id = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(id, body: "Must be included")
+            try executeSQL("CREATE TRIGGER reject_saves BEFORE UPDATE ON sheets BEGIN SELECT RAISE(FAIL, 'Injected save failure'); END", at: url)
+            let backup = url.deletingLastPathComponent().appendingPathComponent("Backup.sqlite3")
+            XCTAssertFalse(store.backupLibrary(to: backup))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path))
+            XCTAssertTrue(store.hasUnsavedChanges)
+            XCTAssertEqual(store.body(for: id), "Must be included")
+            XCTAssertNotNil(store.errorMessage)
+        }
+    }
+
     @MainActor func testRenamingAGroupKeepsTheCurrentSheetAndSearch() throws {
         try withTemporaryLibrary { url in
             let store = LibraryStore(url: url)

@@ -4,6 +4,56 @@ import XCTest
 import QuillEditorCore
 
 final class LibraryRepositoryTests: XCTestCase {
+    func testBackupIncludesCommittedWALDataAndTravelsAsOneFile() throws {
+        let repository = try LibraryRepository(url: url)
+        _ = try repository.createProject(title: "Book")
+        let group = try XCTUnwrap(repository.groups().first)
+        let id = try repository.createSheet(groupID: group.id)
+        let body = "# Żółć 👩🏽‍💻\n\ncafe\u{301}\0Latest edit"
+        try repository.saveBodies([id: body])
+        let removed = try repository.createSheet(groupID: nil, body: "In Trash")
+        try repository.setTrashed(removed, trashed: true)
+        XCTAssertGreaterThan(try Data(contentsOf: URL(fileURLWithPath: url.path + "-wal")).count, 0)
+        let backup = directory.appendingPathComponent("Backup.sqlite3")
+        try repository.backup(to: backup)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path + "-wal"))
+        let copy = directory.appendingPathComponent("Moved.sqlite3")
+        try FileManager.default.copyItem(at: backup, to: copy)
+        let reopened = try LibraryRepository(url: copy)
+        XCTAssertEqual(try reopened.projects(), try repository.projects())
+        XCTAssertEqual(try reopened.groups(), try repository.groups())
+        XCTAssertEqual(try reopened.sheets(), try repository.sheets())
+        XCTAssertEqual(Array(try XCTUnwrap(reopened.sheets().first).body.utf8), Array(body.utf8))
+    }
+
+    func testBackupNeverOverwritesExistingFilesOrTheLiveLibrary() throws {
+        let repository = try LibraryRepository(url: url)
+        _ = try repository.createSheet(groupID: nil, body: "Keep me")
+        let original = try repository.sheets()
+        let backup = directory.appendingPathComponent("Existing.sqlite3")
+        let bytes = Data("Previous backup".utf8)
+        try bytes.write(to: backup)
+        XCTAssertThrowsError(try repository.backup(to: backup))
+        XCTAssertEqual(try Data(contentsOf: backup), bytes)
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            XCTAssertThrowsError(try repository.backup(to: URL(fileURLWithPath: url.path + suffix)))
+        }
+        let alias = directory.appendingPathComponent("Alias.sqlite3")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: url)
+        XCTAssertThrowsError(try repository.backup(to: alias))
+        XCTAssertEqual(try repository.sheets(), original)
+    }
+
+    func testFailedBackupLeavesNoPartialFiles() throws {
+        let repository = try LibraryRepository(url: url)
+        _ = try repository.createSheet(groupID: nil, body: "Keep me")
+        let backup = directory.appendingPathComponent("Missing/Backup.sqlite3")
+        XCTAssertThrowsError(try repository.backup(to: backup))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path))
+        XCTAssertEqual(try repository.sheets().first?.body, "Keep me")
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: directory.path).contains { $0.hasPrefix(".quill-backup-") })
+    }
+
     func testRenamingAGroupPreservesItsIdentityAndSheets() throws {
         let repository = try LibraryRepository(url: url)
         _ = try repository.createProject(title: "Book")

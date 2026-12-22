@@ -6,6 +6,7 @@ struct LibraryActions {
     var newSheet: () -> Void
     var save: () -> Void
     var exportSheet: () -> Void
+    var backupLibrary: () -> Void
     var canCreate: Bool
     var canCreateSheet: Bool
     var canCreateGroup: Bool
@@ -41,6 +42,7 @@ struct LibraryCommands: Commands {
                 Divider()
                 Button("Export Sheet as Markdown…", action: actions.exportSheet)
                     .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(!actions.canExport)
+                Button("Back Up Library…", action: actions.backupLibrary).disabled(!actions.canCreate)
             }
         }
         if let actions {

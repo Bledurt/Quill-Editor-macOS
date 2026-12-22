@@ -140,6 +140,47 @@ public final class LibraryRepository {
         guard sqlite3_changes(db) == 1 else { throw LibraryError.database("The group could not be found.") }
     }
 
+    /// Create a standalone snapshot, including committed pages still in the WAL.
+    /// Backups use new file names so previous snapshots cannot be overwritten.
+    public func backup(to destination: URL) throws {
+        let files = FileManager.default
+        let source = url.resolvingSymlinksInPath().standardizedFileURL
+        let target = destination.resolvingSymlinksInPath().standardizedFileURL
+        let reserved = [source.path, source.path + "-wal", source.path + "-shm", source.path + "-journal"]
+        guard !reserved.contains(target.path), !files.fileExists(atPath: destination.path) else {
+            throw LibraryError.database("Choose a new file name for the backup. Existing files are kept unchanged.")
+        }
+        let temporary = destination.deletingLastPathComponent().appendingPathComponent(".quill-backup-\(UUID()).sqlite3")
+        defer {
+            for suffix in ["", "-wal", "-shm", "-journal"] {
+                try? files.removeItem(atPath: temporary.path + suffix)
+            }
+        }
+        try writeSnapshot(to: temporary)
+        try files.moveItem(at: temporary, to: destination)
+    }
+
+    private func writeSnapshot(to destination: URL) throws {
+        var output: OpaquePointer?
+        guard sqlite3_open_v2(destination.path, &output, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK else {
+            if let output { sqlite3_close(output) }
+            throw LibraryError.database("Could not create the backup file.")
+        }
+        defer { sqlite3_close(output) }
+        guard let backup = sqlite3_backup_init(output, "main", db, "main") else {
+            throw LibraryError.database(String(cString: sqlite3_errmsg(output)))
+        }
+        let result = sqlite3_backup_step(backup, -1)
+        let finished = sqlite3_backup_finish(backup)
+        guard result == SQLITE_DONE, finished == SQLITE_OK else {
+            throw LibraryError.database("Could not finish the backup. Please try again.")
+        }
+        // A backup must travel as one file, without journal sidecars.
+        guard sqlite3_exec(output, "PRAGMA journal_mode = DELETE", nil, nil, nil) == SQLITE_OK else {
+            throw LibraryError.database(String(cString: sqlite3_errmsg(output)))
+        }
+    }
+
     private func transaction(_ work: () throws -> Void) throws {
         try execute("BEGIN IMMEDIATE")
         do { try work(); try execute("COMMIT") }

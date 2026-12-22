@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 private enum LibraryNamePrompt: Hashable, Identifiable {
     case project, group
@@ -151,6 +152,8 @@ struct LibraryView: View {
                 .disabled(!store.hasUnsavedChanges)
             Button("Export Sheet as Markdown…", systemImage: "square.and.arrow.up", action: exportSheet)
                 .disabled(store.selectedSheet == nil)
+            Button("Back Up Library…", systemImage: "externaldrive.badge.plus", action: backupLibrary)
+                .disabled(store.startupError != nil)
             if store.startupError == nil {
                 Text(store.hasUnsavedChanges ? "Unsaved changes" : "Saved").font(.caption).foregroundStyle(.secondary)
             }
@@ -183,7 +186,7 @@ struct LibraryView: View {
         .alert("Couldn't Export Sheet", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("OK") { exportError = nil }
         } message: { Text(exportError ?? "") }
-        .focusedSceneValue(\.libraryActions, LibraryActions(newProject: { promptForName(.project) }, newGroup: { promptForName(.group) }, newSheet: { _ = store.newSheet() }, save: { _ = store.save() }, exportSheet: exportSheet, canCreate: store.startupError == nil, canCreateSheet: store.canCreateSheet, canCreateGroup: store.startupError == nil && store.selectedProjectID != nil, canSave: store.hasUnsavedChanges, canExport: store.selectedSheet != nil))
+        .focusedSceneValue(\.libraryActions, LibraryActions(newProject: { promptForName(.project) }, newGroup: { promptForName(.group) }, newSheet: { _ = store.newSheet() }, save: { _ = store.save() }, exportSheet: exportSheet, backupLibrary: backupLibrary, canCreate: store.startupError == nil, canCreateSheet: store.canCreateSheet, canCreateGroup: store.startupError == nil && store.selectedProjectID != nil, canSave: store.hasUnsavedChanges, canExport: store.selectedSheet != nil))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in _ = store.save() }
         .onDisappear { _ = store.save() }
     }
@@ -197,6 +200,18 @@ struct LibraryView: View {
             enteredName = ""
         }
         namePrompt = prompt
+    }
+
+    private func backupLibrary() {
+        let panel = NSSavePanel()
+        panel.title = "Back Up Library"
+        panel.message = "Choose a new file name to keep previous backups."
+        panel.allowedContentTypes = [UTType(filenameExtension: "sqlite3") ?? .data]
+        panel.canCreateDirectories = true
+        let timestamp = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current)).replacingOccurrences(of: ":", with: "-")
+        panel.nameFieldStringValue = "Quill Library Backup \(timestamp).sqlite3"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        _ = store.backupLibrary(to: url)
     }
 
     private func exportSheet() {

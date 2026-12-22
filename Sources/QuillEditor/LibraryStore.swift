@@ -205,6 +205,15 @@ enum LibrarySelection: Hashable {
         } catch { errorMessage = error.localizedDescription; return false }
     }
 
+    @discardableResult func backupLibrary(to url: URL) -> Bool {
+        guard save(), let repository else { return false }
+        do {
+            try repository.backup(to: url)
+            errorMessage = nil
+            return true
+        } catch { errorMessage = error.localizedDescription; return false }
+    }
+
     func exportSelectedSheet(to url: URL) throws {
         guard let sheet = selectedSheet else { throw LibraryError.database("Select a sheet to export.") }
         try Data(sheet.body.utf8).write(to: url, options: .atomic)
