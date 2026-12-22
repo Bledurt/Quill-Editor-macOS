@@ -2,9 +2,9 @@
 import PackageDescription
 
 let package = Package(
-    name: "Quill-Editor-Starter",
+    name: "Quill-Editor",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "Quill-Editor-Starter", targets: ["QuillEditor"])],
+    products: [.executable(name: "Quill-Editor", targets: ["QuillEditor"])],
     targets: [
         .systemLibrary(name: "CSQLite"),
         .target(name: "QuillEditorCore", dependencies: ["CSQLite"]),

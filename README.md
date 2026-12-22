@@ -1,4 +1,4 @@
-# Quill-Editor Starter
+# Quill Editor macOS
 
 A small native macOS Markdown editor built with SwiftUI. Create a document,
 write plain Markdown, and open or save UTF-8 text files using the standard
@@ -11,7 +11,7 @@ selected. No third-party packages are needed.
 
 ```sh
 ./scripts/build-app.sh
-open dist/Quill-Editor-Starter.app
+open "dist/Quill Editor.app"
 ```
 
 Use **File → New**, **File → Open**, and **File → Save** (⌘N, ⌘O, ⌘S).
@@ -29,7 +29,7 @@ letter/number sequences, keeps contractions and hyphenated words together, and
 ignores punctuation-only Markdown markers and emoji. Words in link destinations
 are included. Character counts include spaces, line breaks, and Markdown syntax.
 
-Use **Quill-Editor Starter → Settings** (⌘,) to choose the editor font, text
+Use **Quill Editor → Settings** (⌘,) to choose the editor font, text
 size, and system/light/dark appearance. Preferences are kept between launches;
 Restore Defaults returns to system appearance and the system font at 18 pt.
 
@@ -73,6 +73,21 @@ directory. Individual Markdown documents still use the standard File menu.
 
 The build produces a local, ad-hoc-signed app in `dist`. To work on the source,
 open `Package.swift` in Xcode.
+
+## Release packaging
+
+```sh
+./scripts/package-release.sh 0.1.0 1
+```
+
+This builds an optimized universal app for Apple silicon and Intel, then creates
+a ZIP archive and SHA-256 checksum in `dist`. The arguments set the version and
+build number. The archive is checked before it replaces an earlier build of the
+same version. Local packages are ad-hoc signed; Developer ID signing and
+notarization remain separate steps before public distribution.
+
+For a local optimized build, use `./scripts/build-app.sh --release`. Add
+`--universal` to include both architectures.
 
 ## Library core
 
