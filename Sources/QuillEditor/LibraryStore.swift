@@ -161,26 +161,45 @@ enum LibrarySelection: Hashable {
 
     @discardableResult func newSheet() -> Bool {
         guard canCreateSheet, save(), let repository else { return false }
-        let groupID: UUID?
-        switch selection {
-        case .trash: return false
-        case .inbox: groupID = nil
-        case .group(let id): groupID = id
-        case .project(let id):
-            guard let group = groups.first(where: { $0.projectID == id && !$0.isExtra && $0.parentID == nil }) else {
-                errorMessage = "This project has no manuscript group."
-                return false
-            }
-            groupID = group.id
-        }
         do {
-            let id = try repository.createSheet(groupID: groupID)
+            let id = try repository.createSheet(groupID: destinationGroupID())
             try reload()
             search = ""
             selectedSheetID = id
             errorMessage = nil
             return true
         } catch { errorMessage = error.localizedDescription; return false }
+    }
+
+    @discardableResult func importFiles(_ urls: [URL]) -> Bool {
+        guard canCreateSheet, !urls.isEmpty, save(), let repository else { return false }
+        do {
+            let bodies = try urls.map { url in
+                guard let text = String(data: try Data(contentsOf: url), encoding: .utf8) else {
+                    throw LibraryError.database("Could not import \(url.lastPathComponent). Choose UTF-8 Markdown or text files.")
+                }
+                return text
+            }
+            let ids = try repository.createSheets(groupID: destinationGroupID(), bodies: bodies)
+            try reload()
+            search = ""
+            selectedSheetID = ids.last
+            errorMessage = nil
+            return true
+        } catch { errorMessage = error.localizedDescription; return false }
+    }
+
+    private func destinationGroupID() throws -> UUID? {
+        switch selection {
+        case .trash: throw LibraryError.database("Choose Inbox or a project group before importing or creating sheets.")
+        case .inbox: return nil
+        case .group(let id): return id
+        case .project(let id):
+            guard let group = groups.first(where: { $0.projectID == id && !$0.isExtra && $0.parentID == nil }) else {
+                throw LibraryError.database("This project has no manuscript group.")
+            }
+            return group.id
+        }
     }
 
     @discardableResult func moveSheet(_ id: UUID, to groupID: UUID?) -> Bool {

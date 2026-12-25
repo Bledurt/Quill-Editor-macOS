@@ -7,6 +7,7 @@ struct LibraryActions {
     var save: () -> Void
     var exportSheet: () -> Void
     var backupLibrary: () -> Void
+    var importMarkdown: () -> Void
     var canCreate: Bool
     var canCreateSheet: Bool
     var canCreateGroup: Bool
@@ -40,6 +41,8 @@ struct LibraryCommands: Commands {
                     .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!actions.canCreate)
                 Button("New Group…", action: actions.newGroup).disabled(!actions.canCreateGroup)
                 Divider()
+                Button("Import Markdown…", action: actions.importMarkdown)
+                    .keyboardShortcut("i", modifiers: [.command, .shift]).disabled(!actions.canCreateSheet)
                 Button("Export Sheet as Markdown…", action: actions.exportSheet)
                     .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(!actions.canExport)
                 Button("Back Up Library…", action: actions.backupLibrary).disabled(!actions.canCreate)

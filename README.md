@@ -46,6 +46,11 @@ Right-click a group and choose **Rename Group** to change its name. Renaming
 keeps its sheets, order, and current selection.
 Right-click a sheet and choose **Move to** to file it in Inbox or any project
 group. Pending edits are saved before a move, and the text stays intact.
+Use **File → Import Markdown** (⇧⌘I) to bring UTF-8 `.md`, `.markdown`, or
+`.txt` files into the selected group or Inbox. Selecting a project imports into
+its Draft group. Current edits save first; all selected files are imported as
+one batch, and an unreadable or invalid file leaves no partially imported sheets.
+Source files stay unchanged.
 Choose **Move to Trash** from a sheet's context menu to set it aside. Trash
 keeps the original group, position, and text. Open Trash to preview a sheet
 without editing it, then choose **Restore Sheet** to return it to its group.

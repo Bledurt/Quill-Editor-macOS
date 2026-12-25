@@ -186,7 +186,7 @@ struct LibraryView: View {
         .alert("Couldn't Export Sheet", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("OK") { exportError = nil }
         } message: { Text(exportError ?? "") }
-        .focusedSceneValue(\.libraryActions, LibraryActions(newProject: { promptForName(.project) }, newGroup: { promptForName(.group) }, newSheet: { _ = store.newSheet() }, save: { _ = store.save() }, exportSheet: exportSheet, backupLibrary: backupLibrary, canCreate: store.startupError == nil, canCreateSheet: store.canCreateSheet, canCreateGroup: store.startupError == nil && store.selectedProjectID != nil, canSave: store.hasUnsavedChanges, canExport: store.selectedSheet != nil))
+        .focusedSceneValue(\.libraryActions, LibraryActions(newProject: { promptForName(.project) }, newGroup: { promptForName(.group) }, newSheet: { _ = store.newSheet() }, save: { _ = store.save() }, exportSheet: exportSheet, backupLibrary: backupLibrary, importMarkdown: importMarkdown, canCreate: store.startupError == nil, canCreateSheet: store.canCreateSheet, canCreateGroup: store.startupError == nil && store.selectedProjectID != nil, canSave: store.hasUnsavedChanges, canExport: store.selectedSheet != nil))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in _ = store.save() }
         .onDisappear { _ = store.save() }
     }
@@ -200,6 +200,19 @@ struct LibraryView: View {
             enteredName = ""
         }
         namePrompt = prompt
+    }
+
+    private func importMarkdown() {
+        guard store.canCreateSheet else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Import Markdown"
+        panel.message = "Add UTF-8 Markdown or text files to \(store.title)."
+        panel.allowedContentTypes = [.quillMarkdown, .plainText]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        guard panel.runModal() == .OK else { return }
+        _ = store.importFiles(panel.urls)
     }
 
     private func backupLibrary() {

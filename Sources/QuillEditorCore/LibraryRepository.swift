@@ -91,6 +91,14 @@ public final class LibraryRepository {
         return id
     }
 
+    /// Insert the complete batch together, preserving the supplied order.
+    public func createSheets(groupID: UUID?, bodies: [String]) throws -> [UUID] {
+        guard !bodies.isEmpty else { return [] }
+        return try transaction {
+            try bodies.map { try createSheet(groupID: groupID, body: $0) }
+        }
+    }
+
     public func moveSheet(_ id: UUID, to groupID: UUID?) throws {
         try transaction {
             guard let row = try query("SELECT group_id FROM sheets WHERE id = ? AND deleted_at IS NULL", [id.uuidString]).first else {
@@ -181,9 +189,13 @@ public final class LibraryRepository {
         }
     }
 
-    private func transaction(_ work: () throws -> Void) throws {
+    private func transaction<Result>(_ work: () throws -> Result) throws -> Result {
         try execute("BEGIN IMMEDIATE")
-        do { try work(); try execute("COMMIT") }
+        do {
+            let result = try work()
+            try execute("COMMIT")
+            return result
+        }
         catch { try? execute("ROLLBACK"); throw error }
     }
 

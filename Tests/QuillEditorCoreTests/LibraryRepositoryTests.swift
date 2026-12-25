@@ -4,6 +4,33 @@ import XCTest
 import QuillEditorCore
 
 final class LibraryRepositoryTests: XCTestCase {
+    func testSheetBatchPreservesOrderAndExactText() throws {
+        let repository = try LibraryRepository(url: url)
+        _ = try repository.createProject(title: "Book")
+        let group = try XCTUnwrap(repository.groups().first)
+        _ = try repository.createSheet(groupID: group.id, body: "Existing")
+        let bodies = ["# Żółć 👩🏽‍💻\n\ncafe\u{301}\0Last line", "", "Third file"]
+        let ids = try repository.createSheets(groupID: group.id, bodies: bodies)
+        let imported = Array(try LibraryRepository(url: url).sheets().dropFirst())
+        XCTAssertEqual(imported.map(\.id), ids)
+        XCTAssertEqual(imported.map(\.position), [1, 2, 3])
+        XCTAssertTrue(imported.allSatisfy { $0.groupID == group.id })
+        XCTAssertEqual(imported.map { Array($0.body.utf8) }, bodies.map { Array($0.utf8) })
+    }
+
+    func testFailedSheetBatchRollsBackEarlierInserts() throws {
+        let repository = try LibraryRepository(url: url)
+        _ = try repository.createSheet(groupID: nil, body: "Existing")
+        let original = try repository.sheets()
+        var raw: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &raw), SQLITE_OK)
+        defer { sqlite3_close(raw) }
+        XCTAssertEqual(sqlite3_exec(raw, "CREATE TRIGGER reject_import BEFORE INSERT ON sheets WHEN NEW.body = 'Reject' BEGIN SELECT RAISE(FAIL, 'Injected import failure'); END", nil, nil, nil), SQLITE_OK)
+        XCTAssertThrowsError(try repository.createSheets(groupID: nil, bodies: ["First file", "Reject"]))
+        XCTAssertEqual(try repository.sheets(), original)
+        XCTAssertEqual(try repository.createSheets(groupID: nil, bodies: []), [])
+    }
+
     func testBackupIncludesCommittedWALDataAndTravelsAsOneFile() throws {
         let repository = try LibraryRepository(url: url)
         _ = try repository.createProject(title: "Book")

@@ -5,6 +5,83 @@ import QuillEditorCore
 @testable import QuillEditor
 
 final class LibraryStoreTests: XCTestCase {
+    @MainActor func testImportPreservesSourceFilesAndUsesTheSelectedDestination() throws {
+        try withTemporaryLibrary { url in
+            let directory = url.deletingLastPathComponent()
+            let markdown = directory.appendingPathComponent("Writing.md")
+            let empty = directory.appendingPathComponent("Empty.txt")
+            let body = "# Żółć 👩🏽‍💻\n\ncafe\u{301}\0After a null"
+            try Data(body.utf8).write(to: markdown)
+            try Data().write(to: empty)
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.createProject(title: "Book"))
+            let research = try XCTUnwrap(store.groups.first { $0.isExtra })
+            store.selectCollection(.group(research.id))
+            store.search = "No matches"
+            XCTAssertTrue(store.importFiles([markdown, empty]))
+            XCTAssertEqual(store.search, "")
+            XCTAssertEqual(store.visibleSheets.count, 2)
+            XCTAssertTrue(store.visibleSheets.allSatisfy { $0.groupID == research.id })
+            XCTAssertEqual(Array(try XCTUnwrap(store.visibleSheets.first).body.utf8), Array(body.utf8))
+            XCTAssertEqual(store.selectedSheetID, store.visibleSheets.last?.id)
+            XCTAssertEqual(store.selectedSheet?.body, "")
+            XCTAssertEqual(try Data(contentsOf: markdown), Data(body.utf8))
+            XCTAssertEqual(try Data(contentsOf: empty), Data())
+            store.selectCollection(.trash)
+            XCTAssertFalse(store.importFiles([markdown]))
+            XCTAssertTrue(store.createProject(title: "Second book"))
+            let projectID = try XCTUnwrap(store.selectedProjectID)
+            XCTAssertTrue(store.importFiles([markdown]))
+            XCTAssertEqual(store.selectedSheet?.groupID, store.groups.first { $0.projectID == projectID && !$0.isExtra }?.id)
+            store.selectCollection(.inbox)
+            XCTAssertTrue(store.importFiles([empty]))
+            XCTAssertNil(store.selectedSheet?.groupID)
+            XCTAssertEqual(try LibraryRepository(url: url).sheets().count, 4)
+        }
+    }
+
+    @MainActor func testInvalidImportLeavesNoPartialSheetsOrSelectionChanges() throws {
+        try withTemporaryLibrary { url in
+            let directory = url.deletingLastPathComponent()
+            let valid = directory.appendingPathComponent("Valid.md")
+            let invalid = directory.appendingPathComponent("Invalid.txt")
+            try Data("Valid text".utf8).write(to: valid)
+            try Data([0xFF, 0xFE, 0x80]).write(to: invalid)
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.newSheet())
+            let id = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(id, body: "Keep current writing")
+            store.search = "Keep"
+            XCTAssertFalse(store.importFiles([valid, invalid]))
+            XCTAssertEqual(store.sheets.map(\.id), [id])
+            XCTAssertEqual(store.selectedSheetID, id)
+            XCTAssertEqual(store.search, "Keep")
+            XCTAssertTrue(store.errorMessage?.contains("Invalid.txt") == true)
+            XCTAssertEqual(try LibraryRepository(url: url).sheets().map(\.body), ["Keep current writing"])
+            XCTAssertEqual(try Data(contentsOf: invalid), Data([0xFF, 0xFE, 0x80]))
+        }
+    }
+
+    @MainActor func testFailedSaveBlocksImportAndPreservesTheEditorBuffer() throws {
+        try withTemporaryLibrary { url in
+            let file = url.deletingLastPathComponent().appendingPathComponent("Incoming.md")
+            try Data("Incoming".utf8).write(to: file)
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.newSheet())
+            let id = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(id, body: "Original")
+            XCTAssertTrue(store.save())
+            store.updateBody(id, body: "Pending edit")
+            try executeSQL("CREATE TRIGGER reject_saves BEFORE UPDATE ON sheets BEGIN SELECT RAISE(FAIL, 'Injected save failure'); END", at: url)
+            XCTAssertFalse(store.importFiles([file]))
+            XCTAssertTrue(store.hasUnsavedChanges)
+            XCTAssertEqual(store.selectedSheetID, id)
+            XCTAssertEqual(store.body(for: id), "Pending edit")
+            XCTAssertEqual(try LibraryRepository(url: url).sheets().map(\.body), ["Original"])
+            XCTAssertNotNil(store.errorMessage)
+        }
+    }
+
     @MainActor func testBackupFlushesPendingEditsAndKeepsSelection() throws {
         try withTemporaryLibrary { url in
             let store = LibraryStore(url: url)
