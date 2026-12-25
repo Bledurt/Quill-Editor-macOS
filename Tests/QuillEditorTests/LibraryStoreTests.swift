@@ -5,6 +5,82 @@ import QuillEditorCore
 @testable import QuillEditor
 
 final class LibraryStoreTests: XCTestCase {
+    @MainActor func testContextPageCreationUsesTheClickedCollection() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.createProject(title: "First book"))
+            let research = try XCTUnwrap(store.groups.first { $0.isExtra })
+            XCTAssertTrue(store.createProject(title: "Second book"))
+            XCTAssertTrue(store.newSheet())
+            let previous = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(previous, body: "Keep the current draft")
+            store.search = "Keep"
+            XCTAssertTrue(store.newSheet(in: .group(research.id)))
+            XCTAssertEqual(store.selection, .group(research.id))
+            XCTAssertEqual(store.selectedSheet?.groupID, research.id)
+            XCTAssertEqual(store.search, "")
+            XCTAssertEqual(LibraryStore(url: url).body(for: previous), "Keep the current draft")
+            store.selectCollection(.trash)
+            XCTAssertTrue(store.newSheet(in: .inbox))
+            XCTAssertEqual(store.selection, .inbox)
+            XCTAssertNil(store.selectedSheet?.groupID)
+            XCTAssertFalse(store.newSheet(in: .trash))
+            XCTAssertFalse(store.newSheet(in: .group(UUID())))
+            XCTAssertFalse(store.newSheet(in: .project(UUID())))
+            XCTAssertEqual(store.sheets.count, 3)
+        }
+    }
+
+    @MainActor func testContextFolderCreationUsesTheCapturedProject() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.createProject(title: "First book"))
+            let firstProject = try XCTUnwrap(store.selectedProjectID)
+            XCTAssertTrue(store.createProject(title: "Second book"))
+            XCTAssertTrue(store.newSheet())
+            let previous = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(previous, body: "Pending writing")
+            XCTAssertTrue(store.createGroup(title: "Context folder", in: firstProject))
+            let folder = try XCTUnwrap(store.groups.last)
+            XCTAssertEqual(folder.projectID, firstProject)
+            XCTAssertEqual(store.selection, .group(folder.id))
+            XCTAssertEqual(folder.title, "Context folder")
+            XCTAssertEqual(LibraryStore(url: url).body(for: previous), "Pending writing")
+            XCTAssertFalse(store.createGroup(title: "Missing project", in: UUID()))
+            XCTAssertEqual(store.groups.last, folder)
+        }
+    }
+
+    @MainActor func testContextCreationKeepsTheOriginalSelectionWhenSavingOrCreationFails() throws {
+        try withTemporaryLibrary { url in
+            let store = LibraryStore(url: url)
+            XCTAssertTrue(store.createProject(title: "Target book"))
+            let target = store.selection
+            let targetProject = try XCTUnwrap(store.selectedProjectID)
+            XCTAssertTrue(store.createProject(title: "Current book"))
+            let originalSelection = store.selection
+            XCTAssertTrue(store.newSheet())
+            let previous = try XCTUnwrap(store.selectedSheetID)
+            store.updateBody(previous, body: "Unsaved writing")
+            store.search = "Unsaved"
+            try executeSQL("CREATE TRIGGER reject_saves BEFORE UPDATE ON sheets BEGIN SELECT RAISE(FAIL, 'Injected save failure'); END", at: url)
+            XCTAssertFalse(store.newSheet(in: target))
+            XCTAssertFalse(store.createGroup(title: "Folder", in: targetProject))
+            XCTAssertEqual(store.selection, originalSelection)
+            XCTAssertEqual(store.selectedSheetID, previous)
+            XCTAssertEqual(store.search, "Unsaved")
+            XCTAssertTrue(store.hasUnsavedChanges)
+            XCTAssertEqual(store.body(for: previous), "Unsaved writing")
+            try executeSQL("DROP TRIGGER reject_saves; CREATE TRIGGER reject_creation BEFORE INSERT ON sheets BEGIN SELECT RAISE(FAIL, 'Injected create failure'); END", at: url)
+            XCTAssertFalse(store.newSheet(in: target))
+            XCTAssertEqual(store.selection, originalSelection)
+            XCTAssertEqual(store.selectedSheetID, previous)
+            XCTAssertEqual(store.search, "Unsaved")
+            XCTAssertEqual(LibraryStore(url: url).body(for: previous), "Unsaved writing")
+            XCTAssertEqual(store.sheets.count, 1)
+        }
+    }
+
     @MainActor func testImportPreservesSourceFilesAndUsesTheSelectedDestination() throws {
         try withTemporaryLibrary { url in
             let directory = url.deletingLastPathComponent()

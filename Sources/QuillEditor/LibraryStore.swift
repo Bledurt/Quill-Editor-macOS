@@ -66,15 +66,25 @@ enum LibrarySelection: Hashable {
     }
 
     var selectedSheet: Sheet? { sheets.first { $0.id == selectedSheetID } }
-    var selectedProjectID: UUID? {
-        switch selection {
+    var selectedProjectID: UUID? { projectID(for: selection) }
+    func projectID(for collection: LibrarySelection) -> UUID? {
+        switch collection {
         case .inbox, .trash: return nil
-        case .project(let id): return id
+        case .project(let id): return projects.contains { $0.id == id } ? id : nil
         case .group(let id): return groups.first { $0.id == id }?.projectID
         }
     }
     func body(for id: UUID) -> String { sheets.first { $0.id == id }?.body ?? "" }
-    var canCreateSheet: Bool { startupError == nil && selection != .trash }
+    var canCreateSheet: Bool { canCreateSheet(in: selection) }
+    func canCreateSheet(in collection: LibrarySelection) -> Bool {
+        guard startupError == nil else { return false }
+        switch collection {
+        case .inbox: return true
+        case .trash: return false
+        case .project(let id): return projects.contains { $0.id == id }
+        case .group(let id): return groups.contains { $0.id == id }
+        }
+    }
 
     func selectCollection(_ selection: LibrarySelection) {
         guard selection != self.selection, save() else { return }
@@ -134,9 +144,10 @@ enum LibrarySelection: Hashable {
         } catch { errorMessage = error.localizedDescription; return false }
     }
 
-    @discardableResult func createGroup(title: String) -> Bool {
+    @discardableResult func createGroup(title: String, in projectID: UUID? = nil) -> Bool {
         guard startupError == nil, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let projectID = selectedProjectID, save(), let repository else { return false }
+              let projectID = projectID ?? selectedProjectID, projects.contains(where: { $0.id == projectID }),
+              save(), let repository else { return false }
         do {
             let id = try repository.createGroup(projectID: projectID, title: title)
             try reload()
@@ -159,11 +170,13 @@ enum LibrarySelection: Hashable {
         } catch { errorMessage = error.localizedDescription; return false }
     }
 
-    @discardableResult func newSheet() -> Bool {
-        guard canCreateSheet, save(), let repository else { return false }
+    @discardableResult func newSheet(in collection: LibrarySelection? = nil) -> Bool {
+        let destination = collection ?? selection
+        guard canCreateSheet(in: destination), save(), let repository else { return false }
         do {
-            let id = try repository.createSheet(groupID: destinationGroupID())
+            let id = try repository.createSheet(groupID: destinationGroupID(for: destination))
             try reload()
+            selection = destination
             search = ""
             selectedSheetID = id
             errorMessage = nil
@@ -189,8 +202,8 @@ enum LibrarySelection: Hashable {
         } catch { errorMessage = error.localizedDescription; return false }
     }
 
-    private func destinationGroupID() throws -> UUID? {
-        switch selection {
+    private func destinationGroupID(for collection: LibrarySelection? = nil) throws -> UUID? {
+        switch collection ?? selection {
         case .trash: throw LibraryError.database("Choose Inbox or a project group before importing or creating sheets.")
         case .inbox: return nil
         case .group(let id): return id

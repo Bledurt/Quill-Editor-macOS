@@ -3,7 +3,8 @@ import AppKit
 import UniformTypeIdentifiers
 
 private enum LibraryNamePrompt: Hashable, Identifiable {
-    case project, group
+    case project
+    case group(UUID)
     case renameGroup(UUID)
     var id: Self { self }
     var title: String {
@@ -55,11 +56,15 @@ struct LibraryView: View {
                                 ForEach(store.groups.filter { $0.projectID == project.id }) { group in
                                     Label(group.title, systemImage: group.isExtra ? "doc.text.magnifyingglass" : "folder")
                                         .padding(.leading, 16).tag(LibrarySelection.group(group.id))
-                                        .contextMenu {
-                                            Button("Rename Group…") { promptForName(.renameGroup(group.id)) }
-                                        }
                                 }
                             }
+                        }
+                    }
+                    .contextMenu(forSelectionType: LibrarySelection.self) { items in
+                        creationMenu(in: items.first ?? store.selection)
+                        if let target = items.first, case .group(let id) = target {
+                            Divider()
+                            Button("Rename Group…") { promptForName(.renameGroup(id)) }
                         }
                     }
                     .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
@@ -75,16 +80,7 @@ struct LibraryView: View {
                             }
                         }.padding(.horizontal).padding(.bottom, 8)
                         if store.visibleSheets.isEmpty {
-                            Spacer()
-                            if store.selection == .trash && store.search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                Text("Trash is Empty").foregroundStyle(.secondary).frame(maxWidth: .infinity)
-                            } else if store.search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                Button("Create a Sheet") { _ = store.newSheet() }
-                                    .frame(maxWidth: .infinity)
-                            } else {
-                                Text("No Matching Sheets").foregroundStyle(.secondary).frame(maxWidth: .infinity)
-                            }
-                            Spacer()
+                            emptySheetList
                         } else {
                             List(selection: Binding(get: { store.selectedSheetID }, set: { store.selectSheet($0) })) {
                                 ForEach(store.visibleSheets) { sheet in
@@ -94,27 +90,10 @@ struct LibraryView: View {
                                     }
                                     .padding(.vertical, 8)
                                     .tag(sheet.id)
-                                    .contextMenu {
-                                        if sheet.deletedAt == nil {
-                                            Menu("Move to") {
-                                                Button("Inbox") { _ = store.moveSheet(sheet.id, to: nil) }
-                                                    .disabled(sheet.groupID == nil)
-                                                ForEach(store.projects) { project in
-                                                    Menu(project.title) {
-                                                        ForEach(store.groups.filter { $0.projectID == project.id }) { group in
-                                                            Button(group.title) { _ = store.moveSheet(sheet.id, to: group.id) }
-                                                                .disabled(sheet.groupID == group.id)
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            Divider()
-                                            Button("Move to Trash", role: .destructive) { _ = store.setTrashed(sheet.id, trashed: true) }
-                                        } else {
-                                            Button("Restore Sheet") { _ = store.setTrashed(sheet.id, trashed: false) }
-                                        }
-                                    }
                                 }
+                            }
+                            .contextMenu(forSelectionType: UUID.self) { items in
+                                sheetContextMenu(for: items)
                             }
                         }
                     }
@@ -144,7 +123,7 @@ struct LibraryView: View {
         .toolbar {
             Button("New Project…", systemImage: "book.closed") { promptForName(.project) }
                 .disabled(store.startupError != nil)
-            Button("New Group…", systemImage: "folder.badge.plus") { promptForName(.group) }
+            Button("New Group…", systemImage: "folder.badge.plus") { promptForGroup(in: store.selection) }
                 .disabled(store.startupError != nil || store.selectedProjectID == nil)
             Button("New Sheet", systemImage: "square.and.pencil") { _ = store.newSheet() }
                 .disabled(!store.canCreateSheet)
@@ -170,7 +149,7 @@ struct LibraryView: View {
                         let saved: Bool
                         switch prompt {
                         case .project: saved = store.createProject(title: enteredName)
-                        case .group: saved = store.createGroup(title: enteredName)
+                        case .group(let projectID): saved = store.createGroup(title: enteredName, in: projectID)
                         case .renameGroup(let id): saved = store.renameGroup(id, title: enteredName)
                         }
                         if saved { namePrompt = nil }
@@ -186,9 +165,71 @@ struct LibraryView: View {
         .alert("Couldn't Export Sheet", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("OK") { exportError = nil }
         } message: { Text(exportError ?? "") }
-        .focusedSceneValue(\.libraryActions, LibraryActions(newProject: { promptForName(.project) }, newGroup: { promptForName(.group) }, newSheet: { _ = store.newSheet() }, save: { _ = store.save() }, exportSheet: exportSheet, backupLibrary: backupLibrary, importMarkdown: importMarkdown, canCreate: store.startupError == nil, canCreateSheet: store.canCreateSheet, canCreateGroup: store.startupError == nil && store.selectedProjectID != nil, canSave: store.hasUnsavedChanges, canExport: store.selectedSheet != nil))
+        .focusedSceneValue(\.libraryActions, LibraryActions(newProject: { promptForName(.project) }, newGroup: { promptForGroup(in: store.selection) }, newSheet: { _ = store.newSheet() }, save: { _ = store.save() }, exportSheet: exportSheet, backupLibrary: backupLibrary, importMarkdown: importMarkdown, canCreate: store.startupError == nil, canCreateSheet: store.canCreateSheet, canCreateGroup: store.startupError == nil && store.selectedProjectID != nil, canSave: store.hasUnsavedChanges, canExport: store.selectedSheet != nil))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in _ = store.save() }
         .onDisappear { _ = store.save() }
+    }
+
+    private var emptySheetList: some View {
+        VStack {
+            Spacer()
+            if store.search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if store.selection == .trash {
+                    Text("Trash is Empty").foregroundStyle(.secondary)
+                } else {
+                    Button("Create a Sheet") { _ = store.newSheet() }
+                }
+            } else {
+                Text("No Matching Sheets").foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .contextMenu { creationMenu(in: store.selection) }
+    }
+
+    @ViewBuilder private func creationMenu(in collection: LibrarySelection) -> some View {
+        Button("New Page", systemImage: "doc.badge.plus") { _ = store.newSheet(in: collection) }
+            .disabled(!store.canCreateSheet(in: collection))
+        Button("New Folder…", systemImage: "folder.badge.plus") { promptForGroup(in: collection) }
+            .disabled(store.startupError != nil || store.projectID(for: collection) == nil)
+        Button("New Project…", systemImage: "book.closed") { promptForName(.project) }
+            .disabled(store.startupError != nil)
+    }
+
+    @ViewBuilder private func sheetContextMenu(for items: Set<UUID>) -> some View {
+        let sheet = items.first.flatMap { id in store.sheets.first { $0.id == id } }
+        let collection = sheet.map {
+            $0.deletedAt != nil ? LibrarySelection.trash : $0.groupID.map(LibrarySelection.group) ?? .inbox
+        } ?? store.selection
+        creationMenu(in: collection)
+        if let sheet {
+            Divider()
+            if sheet.deletedAt == nil {
+                Menu("Move to") {
+                    Button("Inbox") { _ = store.moveSheet(sheet.id, to: nil) }
+                        .disabled(sheet.groupID == nil)
+                    ForEach(store.projects) { project in
+                        Menu(project.title) {
+                            ForEach(store.groups.filter { $0.projectID == project.id }) { group in
+                                Button(group.title) { _ = store.moveSheet(sheet.id, to: group.id) }
+                                    .disabled(sheet.groupID == group.id)
+                            }
+                        }
+                    }
+                }
+                Divider()
+                Button("Move to Trash", role: .destructive) { _ = store.setTrashed(sheet.id, trashed: true) }
+            } else {
+                Button("Restore Sheet") { _ = store.setTrashed(sheet.id, trashed: false) }
+            }
+        }
+    }
+
+    private func promptForGroup(in collection: LibrarySelection) {
+        guard let projectID = store.projectID(for: collection) else { return }
+        promptForName(.group(projectID))
     }
 
     private func promptForName(_ prompt: LibraryNamePrompt) {

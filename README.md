@@ -43,6 +43,10 @@ Choose Draft or Research beneath a project to browse and create sheets in that
 group. Selecting the project shows its groups together.
 Use **New Group** in the toolbar or File menu to add a writing group to the
 selected project.
+Right-click the library sidebar or sheet list, including empty space, for
+**New Page**, **New Folder**, and **New Project**. Pages are created in the
+clicked group (or a project's Draft group); folders are added to that project.
+The menu's pages and folders use the same sheets and groups as the toolbar.
 Right-click a group and choose **Rename Group** to change its name. Renaming
 keeps its sheets, order, and current selection.
 Right-click a sheet and choose **Move to** to file it in Inbox or any project
