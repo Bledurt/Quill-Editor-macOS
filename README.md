@@ -35,8 +35,9 @@ Restore Defaults returns to system appearance and the system font at 18 pt.
 
 ## Project library
 
-Choose **File → Open Library** (⇧⌘L) for the three-pane project, sheet, and
-editor workspace. Create a project, add sheets, or use Inbox for unfiled writing.
+The app opens the three-pane project library by default. Choose
+**File → Open Library** (⇧⌘L) to return to it from a Markdown document.
+Create a project, add sheets, or use Inbox for unfiled writing.
 New project sheets go into its Draft group. Sheet titles come from their text.
 Choose Draft or Research beneath a project to browse and create sheets in that
 group. Selecting the project shows its groups together.

@@ -13,18 +13,19 @@ import SwiftUI
     }
 
     var body: some Scene {
+        // The first scene is the workspace for a normal app launch.
+        Window("Library", id: "library") {
+            LibraryView(store: delegate.library())
+                .preferredColorScheme(colorScheme)
+        }
+        .defaultSize(width: 1250, height: 760)
+
         DocumentGroup(newDocument: MarkdownDocument()) { file in
             EditorView(text: file.$document.text)
                 .preferredColorScheme(colorScheme)
         }
         .defaultSize(width: 900, height: 650)
         .commands { EditorCommands(); LibraryCommands() }
-
-        Window("Library", id: "library") {
-            LibraryView(store: delegate.library())
-                .preferredColorScheme(colorScheme)
-        }
-        .defaultSize(width: 1250, height: 760)
 
         Settings {
             EditorSettings()
